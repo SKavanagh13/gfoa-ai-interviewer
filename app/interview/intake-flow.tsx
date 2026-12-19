@@ -50,7 +50,6 @@ export function IntakeFlow() {
     return (
       <section className="lp-card lp-card-landing" aria-labelledby="landing-title">
         <div className="lp-landing-copy">
-          <GfoaMark />
           <h1 id="landing-title">The Listening Post</h1>
           <p>
             A short voice conversation about what public finance professionals
@@ -275,14 +274,6 @@ function EmailField({
         ) : null}
       </span>
     </label>
-  );
-}
-
-function GfoaMark() {
-  return (
-    <div className="lp-mark" aria-label="GFOA">
-      <span>GFOA</span>
-    </div>
   );
 }
 

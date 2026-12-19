@@ -253,6 +253,7 @@ describe("Wave 3 route and runtime boundaries", () => {
     expect(home).not.toContain("Admin review");
     expect(home).not.toContain("Project routes");
     expect(intake).toContain("The Listening Post");
+    expect(intake).not.toContain("<span>GFOA</span>");
     expect(intake).toContain("Begin the interview");
     expect(intake).toContain("wait a second or two after you");
   });

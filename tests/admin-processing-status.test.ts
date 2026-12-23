@@ -3,6 +3,22 @@ import { summarizeAdminProcessingStatus } from "@/lib/admin/processing-status";
 import type { AdminAnalysisRunSummary, AdminInterviewDetail } from "@/lib/admin/types";
 
 describe("Wave 6 admin processing status", () => {
+  it("shows pending reassessment ahead of an old insufficient-content decision", () => {
+    expect(summarizeAdminProcessingStatus(detail({
+      analysisEligibility: "ineligible_insufficient_content",
+      analysisRuns: [run("new", "pending", "2026-09-13T11:00:00.000Z")],
+    }))).toMatchObject({ headline: "Analysis pending" });
+  });
+
+  it("flags legacy classifier failures even when stored as insufficient content", () => {
+    const failed = run("legacy", "failed", "2026-09-13T11:00:00.000Z");
+    failed.errorMessage = "Interview is not eligible for analysis: Eligibility validation failed: invalid citation";
+    expect(summarizeAdminProcessingStatus(detail({
+      analysisEligibility: "ineligible_insufficient_content",
+      analysisRuns: [failed],
+    }))).toMatchObject({ headline: "Eligibility assessment failed", tone: "attention" });
+  });
+
   it("marks a stable interview with no analysis runs as ready for analysis", () => {
     expect(
       summarizeAdminProcessingStatus(detail({ analysisRuns: [] })),

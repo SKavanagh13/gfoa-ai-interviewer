@@ -307,6 +307,43 @@ describe("Wave 5 analysis runner", () => {
     expect(base.calls.createPendingAnalysisRun).toHaveLength(0);
   });
 
+  it("rejects interviewer citations without recording insufficient content", async () => {
+    const base = createDependencies();
+    const { dependencies, calls } = base;
+    dependencies.repository.loadCanonicalTranscriptSegments = async () => [
+      { ...participantSegment("What changed?"), speaker: "interviewer", segmentId: "question" },
+      { ...participantSegment(longParticipantText()), sequenceNumber: 2, providerEventId: "event-2" },
+    ];
+    const classify = dependencies.requestEligibilityClassification;
+    dependencies.requestEligibilityClassification = async input => {
+      expect(input.serializedTranscript).toContain("What changed?");
+      expect(input.segmentMap).not.toContain("segment_id=question");
+      expect(input.evidenceIds).toEqual(["segment-1"]);
+      const response = await classify(input);
+      return { ...response, parsed: {
+        eligible: true, supporting_objective: "current_issue",
+        supporting_segment_ids: ["question"], rationale: "Invalid evidence",
+      } };
+    };
+    await enqueuePostInterviewAnalysisWithDependencies("interview-1", dependencies);
+    const result = await processPendingAnalysisRunWithDependencies("analysis-1", dependencies);
+    expect(result).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("not interviewer") });
+    expect(calls.recordEligibility).toHaveLength(0);
+    expect(calls.markAnalysisRunFailed).toHaveLength(1);
+    expect(calls.analysisRequests).toBe(0);
+  });
+
+  it("does not classify a corrupt transcript as short", async () => {
+    const { dependencies, calls } = createDependencies();
+    dependencies.repository.loadCanonicalTranscriptSegments = async () => [
+      { ...participantSegment(longParticipantText()), isFinal: false },
+    ];
+    await expect(runPostInterviewAnalysisWithDependencies("interview-1", dependencies))
+      .resolves.toMatchObject({ status: "failed" });
+    expect(calls.recordEligibility).toHaveLength(0);
+    expect(calls.eligibilityRequests).toBe(0);
+  });
+
   it("does not mark an interview ineligible when the classifier request fails", async () => {
     const base = createDependencies({
       async requestEligibilityClassification() {

@@ -9,7 +9,7 @@ import {
 } from "@/lib/analysis/constants";
 import {
   eligibilityOutputSchema,
-  postInterviewOutputSchema,
+  analysisSchemaForEvidence,
 } from "@/lib/analysis/schema";
 import type { StructuredOutputModelResult } from "@/lib/analysis/types";
 import type { Json } from "@/types/database.types";
@@ -19,6 +19,7 @@ const RESPONSES_URL = "https://api.openai.com/v1/responses";
 export type AnalysisModelInput = {
   serializedTranscript: string;
   segmentMap: string;
+  evidenceIds: string[];
   participantContext: Record<string, string | null>;
   interviewMetadata?: { end_disposition: string | null };
 };
@@ -28,12 +29,13 @@ export async function requestEligibilityClassification(
 ): Promise<StructuredOutputModelResult> {
   return requestStructuredOutput({
     formatName: "gfoa_analysis_eligibility",
-    schema: eligibilityOutputSchema,
+    schema: eligibilityOutputSchema(input.evidenceIds),
     schemaVersion: ELIGIBILITY_SCHEMA_VERSION,
     systemPrompt: buildEligibilityPrompt(),
     input: {
       serializedTranscript: input.serializedTranscript,
       segmentMap: input.segmentMap,
+      evidenceIds: input.evidenceIds,
       participantContext: input.participantContext,
     },
   });
@@ -44,7 +46,7 @@ export async function requestPostInterviewAnalysis(
 ): Promise<StructuredOutputModelResult> {
   return requestStructuredOutput({
     formatName: "gfoa_post_interview_output",
-    schema: postInterviewOutputSchema,
+    schema: analysisSchemaForEvidence(input.evidenceIds),
     schemaVersion: STRUCTURED_SCHEMA_VERSION,
     systemPrompt: await loadPostInterviewPrompt(),
     input,
@@ -185,6 +187,7 @@ function buildEligibilityPrompt(): string {
     "You are a narrow post-interview eligibility classifier, separate from the live interviewer.",
     "Decide only whether at least one locked interview objective has partial or sufficient coverage.",
     "Coverage requires direct transcript evidence identifying the participant's central point and at least one meaningful dimension such as why it matters, context, example, reasoning, impact, or tradeoff.",
+    "Only finalized participant answers can support eligibility. Interviewer statements provide context only.",
     "Use only segment_id values from the supplied segment map. If the transcript line begins with a label such as [0002], find the matching transcript_label row in the segment map and cite its segment_id. Do not cite transcript labels or sequence numbers such as 1, 2, 0002, or [0002].",
     "Do not summarize the full interview, extract coded fields, propose quotes, infer identities, make recommendations, or classify themes.",
     "Return only the required structured JSON.",

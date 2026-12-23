@@ -3,7 +3,7 @@ import { CODED_FIELD_VALUE_OPTIONS, OBJECTIVE_FIELD_NAMES } from "@/lib/analysis
 
 const objectiveSchema = basePostInterviewOutputSchema.properties.objective_results.items;
 
-// Keep the v3 source schema intact; constrain v4 generation from the same coding rules as validation.
+// Keep the v3 source schema intact; constrain generation from the same coding rules as validation.
 export const postInterviewOutputSchema = {
   ...basePostInterviewOutputSchema,
   properties: {
@@ -55,7 +55,21 @@ export const postInterviewOutputSchema = {
   },
 };
 
-export const eligibilityOutputSchema = {
+export function analysisSchemaForEvidence(evidenceIds: string[]) {
+  // Each request owns its schema so concurrent interviews never share citation IDs.
+  const schema = structuredClone(postInterviewOutputSchema);
+  const { objective_results, topic_tags, representative_quotes } = schema.properties;
+  const items = { $ref: "#/$defs/participantSegment" };
+  Object.assign(objective_results.items.properties.supporting_segment_ids, { items });
+  Object.assign(topic_tags.items.properties.supporting_segment_ids, { items, minItems: 1 });
+  Object.assign(representative_quotes.items.properties.proposed_segment_ids, { items, minItems: 1 });
+  return {
+    ...schema,
+    $defs: { participantSegment: { type: "string", enum: evidenceIds } },
+  };
+}
+
+export const eligibilityOutputSchema = (evidenceIds: string[]) => ({
   type: "object",
   additionalProperties: false,
   properties: {
@@ -74,7 +88,7 @@ export const eligibilityOutputSchema = {
     },
     supporting_segment_ids: {
       type: "array",
-      items: { type: "string" },
+      items: { type: "string", enum: evidenceIds },
     },
     rationale: { type: "string" },
   },
@@ -84,7 +98,7 @@ export const eligibilityOutputSchema = {
     "supporting_segment_ids",
     "rationale",
   ],
-} as const;
+} as const);
 
 export function collectObjectSchemaIssues(
   schema: unknown,

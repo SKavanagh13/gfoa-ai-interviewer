@@ -60,7 +60,19 @@ export function summarizeAdminProcessingStatus(
     };
   }
 
-  if (detail.analysisEligibility === "ineligible_insufficient_content") {
+  // Older runs saved invalid classifier output as insufficient content.
+  if (latestAnalysisRun?.status === "failed" &&
+      latestAnalysisRun.errorMessage?.includes("Eligibility validation failed:")) {
+    return {
+      headline: "Eligibility assessment failed",
+      latestAnalysisRun,
+      nextStep: "Queue a new assessment. The failed attempt could not establish eligibility.",
+      tone: "attention",
+    };
+  }
+
+  if (detail.analysisEligibility === "ineligible_insufficient_content" &&
+      (!latestAnalysisRun || latestAnalysisRun.errorMessage?.startsWith("Interview is not eligible for analysis:"))) {
     return {
       headline: "Not eligible for analysis",
       latestAnalysisRun,

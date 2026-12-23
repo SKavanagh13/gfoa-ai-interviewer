@@ -1,6 +1,7 @@
 import { getServerRuntimeEnv } from "@/lib/server-runtime-env";
 import { createServiceRoleSupabaseRuntimeClient } from "@/lib/supabase/service-role";
 import {
+  type AnalysisModelInput,
   requestEligibilityClassification,
   requestPostInterviewAnalysis,
 } from "@/lib/openai/analysis";
@@ -51,20 +52,10 @@ export type PostInterviewAnalysisRunnerDependencies = {
     | "persistSucceededAnalysis"
   >;
   requestEligibilityClassification: (
-    input: {
-      serializedTranscript: string;
-      segmentMap: string;
-      participantContext: Record<string, string | null>;
-      interviewMetadata?: { end_disposition: string | null };
-    },
+    input: AnalysisModelInput,
   ) => Promise<StructuredOutputModelResult>;
   requestPostInterviewAnalysis: (
-    input: {
-      serializedTranscript: string;
-      segmentMap: string;
-      participantContext: Record<string, string | null>;
-      interviewMetadata?: { end_disposition: string | null };
-    },
+    input: AnalysisModelInput,
   ) => Promise<StructuredOutputModelResult>;
 };
 
@@ -238,6 +229,12 @@ async function executePostInterviewAnalysis(
   const segments = await repository.loadCanonicalTranscriptSegments(interviewId);
   const deterministicEligibility = evaluateDeterministicEligibility(segments);
 
+  if (deterministicEligibility.status === "invalid_transcript") {
+    const { errorMessage } = deterministicEligibility;
+    await markQueuedRunFailed(repository, options.queuedAnalysisId, { errorMessage });
+    return { status: "failed", analysisId: options.queuedAnalysisId, errorMessage };
+  }
+
   if (deterministicEligibility.status === "word_count_failed") {
     await repository.recordEligibility({
       interviewId,
@@ -256,10 +253,12 @@ async function executePostInterviewAnalysis(
   }
 
   const serializedTranscript = buildSerializedTranscript(segments);
-  const segmentMap = buildSegmentMap(segments);
+  const evidence = segments.filter(segment => segment.isFinal && segment.speaker === "participant");
+  const segmentMap = buildSegmentMap(evidence);
   const modelInput = {
     serializedTranscript,
     segmentMap,
+    evidenceIds: evidence.map(segment => segment.segmentId),
     participantContext: interview.participantContext,
     interviewMetadata: { end_disposition: interview.endDisposition ?? null },
   };
@@ -267,9 +266,17 @@ async function executePostInterviewAnalysis(
   const eligibilityResponse =
     await dependencies.requestEligibilityClassification(modelInput);
 
-  if (eligibilityResponse.errorMessage) {
+  const eligibilityDecision = eligibilityResponse.errorMessage
+    ? { errorMessage: eligibilityResponse.errorMessage }
+    : decideEligibilityFromClassifier(
+        eligibilityResponse.parsed,
+        segments,
+        deterministicEligibility.participantWordCount,
+      );
+
+  if ("errorMessage" in eligibilityDecision) {
     await markQueuedRunFailed(repository, options.queuedAnalysisId, {
-      errorMessage: eligibilityResponse.errorMessage,
+      errorMessage: eligibilityDecision.errorMessage,
       rawStructuredOutput: eligibilityResponse.rawResponse,
       estimatedInputTokens: eligibilityResponse.usage.inputTokens,
       estimatedOutputTokens: eligibilityResponse.usage.outputTokens,
@@ -282,15 +289,9 @@ async function executePostInterviewAnalysis(
     return {
       status: "failed",
       analysisId: options.queuedAnalysisId,
-      errorMessage: eligibilityResponse.errorMessage,
+      errorMessage: eligibilityDecision.errorMessage,
     };
   }
-
-  const eligibilityDecision = decideEligibilityFromClassifier(
-    eligibilityResponse.parsed,
-    segments,
-    deterministicEligibility.participantWordCount,
-  );
 
   await repository.recordEligibility({
     interviewId,

@@ -7,6 +7,7 @@ import {
 import type { EligibilityModelResult } from "@/lib/analysis/types";
 
 export type DeterministicEligibilityResult =
+  | { status: "invalid_transcript"; errorMessage: string }
   | { status: "word_count_failed"; participantWordCount: number }
   | { status: "classifier_required"; participantWordCount: number };
 
@@ -32,7 +33,7 @@ export function evaluateDeterministicEligibility(
   const validation = validateTranscriptForCanonicalUse(segments);
 
   if (!validation.ok) {
-    return { status: "word_count_failed", participantWordCount: 0 };
+    return { status: "invalid_transcript", errorMessage: validation.errorMessage };
   }
 
   const participantWordCount = countParticipantWords(validation.orderedSegments);
@@ -48,11 +49,12 @@ export function decideEligibilityFromClassifier(
   classifierOutput: unknown,
   segments: readonly CanonicalTranscriptSegment[],
   participantWordCount: number,
-): EligibilityDecision {
+): EligibilityDecision | { errorMessage: string } {
   const validation = validateEligibilityModelResult(classifierOutput, segments);
 
+  if (!validation.ok) return { errorMessage: validation.errorMessage };
+
   if (
-    !validation.ok ||
     !validation.result.eligible ||
     !validation.result.supporting_objective
   ) {
@@ -61,7 +63,7 @@ export function decideEligibilityFromClassifier(
       participantWordCount,
       supportingObjective: null,
       supportingSegmentIds: [],
-      rationale: validation.ok ? validation.result.rationale : validation.errorMessage,
+      rationale: validation.result.rationale,
     };
   }
 

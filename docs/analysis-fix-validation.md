@@ -1,6 +1,15 @@
 # Analysis Fix Validation
 
-Scope: post-Wave-6 stabilization of per-interview analysis. Current prompt is `wave5-post-interview-analysis-v5`; current runtime schema is `wave5-post-interview-output-v4`.
+## Round 1 recovery
+
+Post-Wave-6 stabilization uses analysis prompt v6 and output schema v5, with eligibility prompt v3 and eligibility schema v2. The previous prompts are archived under `prompts/versions/`. Only finalized participant IDs are available for citation. Topic tags and proposed quotes require evidence. Invalid classifier responses and invalid transcripts fail processing without changing eligibility.
+
+1. Check the current latest run before queueing anything. Skip superseded failures and pending runs. Finish old pending work before updating the app and worker together. The worker rejects obsolete configurations.
+2. In a controlled environment, pilot one eligibility citation failure, one objective citation failure, the missing-tag-evidence case and a prior success. Use the same canonical inputs for each model. Record model and prompt versions, validation outcome, cost, and reviewer judgments. Confirm the deployed model accepts both strict schemas.
+3. Verify each eligible result against the transcript for six distinct objectives, substantive participant evidence, preserved uncertainty and deterministic quote matches. Check that invalid classifier output leaves the prior eligibility decision intact. A valid negative assessment should stop analysis.
+4. After review, use new runs for the remaining candidates. The original 16 comprise four assessments to repeat and twelve post-interview failures. Keep the two below-threshold records excluded unless the canonical transcript changes. Preserve earlier runs. The original workbook is a snapshot, not a live queue.
+
+## Previous validation for prompt v5 and schema v4
 
 ## Changes
 

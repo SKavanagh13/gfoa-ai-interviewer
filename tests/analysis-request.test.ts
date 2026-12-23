@@ -18,6 +18,7 @@ describe("post-interview analysis request", () => {
     vi.stubGlobal("fetch", fetchMock);
     await requestEligibilityClassification({
       serializedTranscript: "Participant explains a meaningful budget tradeoff.",
+      evidenceIds: ["answer"],
       segmentMap: "answer", participantContext: {},
       interviewMetadata: { end_disposition: "technical_failure" },
     });
@@ -26,6 +27,7 @@ describe("post-interview analysis request", () => {
     expect(JSON.parse(body.input[1].content[0].text)).toMatchObject({
       interview_metadata: null, schema_version: ELIGIBILITY_SCHEMA_VERSION,
     });
+    expect(body.text.format.schema.properties.supporting_segment_ids.items.enum).toEqual(["answer"]);
     expect(body.text.format.name).toBe("gfoa_analysis_eligibility");
   });
   it("sends the locked specification, current prompt, constrained coding, and disposition", async () => {
@@ -37,6 +39,7 @@ describe("post-interview analysis request", () => {
 
     const result = await requestPostInterviewAnalysis({
       serializedTranscript: "[0002] participant: Mandatory changes get our attention and we consult our network.",
+      evidenceIds: ["answer"],
       segmentMap: "transcript_label=[0002] | segment_id=answer | speaker=participant | is_final=true",
       participantContext: { government_type: null },
       interviewMetadata: { end_disposition: "technical_failure" },
@@ -45,6 +48,13 @@ describe("post-interview analysis request", () => {
     expect(result).toMatchObject({ parsed: {}, errorMessage: null, usage: { inputTokens: 100, outputTokens: 20 } });
     const init = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(init[1].body as string);
+    const schema = body.text.format.schema;
+    expect(schema.$defs.participantSegment.enum).toEqual(["answer"]);
+    const reference = { $ref: "#/$defs/participantSegment" };
+    const properties = schema.properties;
+    expect(properties.objective_results.items.properties.supporting_segment_ids.items).toEqual(reference);
+    expect(properties.topic_tags.items.properties.supporting_segment_ids).toMatchObject({ items: reference, minItems: 1 });
+    expect(properties.representative_quotes.items.properties.proposed_segment_ids).toMatchObject({ items: reference, minItems: 1 });
     const instructions = body.input[0].content[0].text;
     const specification = await readFile(path.join(process.cwd(), "docs/locked/03-per-interview-output-specification.md"), "utf8");
     expect(instructions).toContain(specification);

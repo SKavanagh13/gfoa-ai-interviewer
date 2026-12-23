@@ -1,11 +1,11 @@
 import type { Database } from "@/types/database.types";
 
-export const ANALYSIS_PROMPT_VERSION = "wave5-post-interview-analysis-v5";
+export const ANALYSIS_PROMPT_VERSION = "wave5-post-interview-analysis-v6";
 export const OUTPUT_SPECIFICATION_VERSION =
   "locked-03-per-interview-output-specification";
-export const STRUCTURED_SCHEMA_VERSION = "wave5-post-interview-output-v4";
-export const ELIGIBILITY_PROMPT_VERSION = "wave5-analysis-eligibility-v2";
-export const ELIGIBILITY_SCHEMA_VERSION = "wave5-analysis-eligibility-v1";
+export const STRUCTURED_SCHEMA_VERSION = "wave5-post-interview-output-v5";
+export const ELIGIBILITY_PROMPT_VERSION = "wave5-analysis-eligibility-v3";
+export const ELIGIBILITY_SCHEMA_VERSION = "wave5-analysis-eligibility-v2";
 
 export const OBJECTIVES = [
   "current_issue",

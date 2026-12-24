@@ -1,23 +1,8 @@
-import { readFile } from "node:fs/promises";
 import { analysisSchemaForEvidence } from "@/lib/analysis/schema";
 import { requestStructuredOutput, type AnalysisModelInput } from "@/lib/openai/analysis";
 import type { CanonicalTranscriptSegment } from "@/lib/transcript/types";
 
-export const directVersion = "wave5-direct-pilot-v1";
 export const recoveryVersion = "wave5-recap-pilot-v2";
-
-export async function requestDirect(input: AnalysisModelInput) {
-  const schema = analysisSchemaForEvidence(input.evidenceIds);
-  const { recap_findings: excluded, ...properties } = schema.properties;
-  void excluded;
-  const prompt = await readFile("prompts/versions/" + directVersion + ".md", "utf8");
-  const spec = await readFile("docs/locked/03-per-interview-output-specification.md", "utf8");
-  return requestStructuredOutput({
-    formatName: "gfoa_direct", schemaVersion: directVersion, input,
-    schema: { ...schema, properties, required: Object.keys(properties) },
-    systemPrompt: prompt + "\n\nLocked Per-Interview Output Specification:\n" + spec,
-  });
-}
 
 export async function requestRecovery(input: AnalysisModelInput) {
   const list = analysisSchemaForEvidence(input.evidenceIds, input.turns).properties.recap_findings;

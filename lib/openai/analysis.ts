@@ -44,12 +44,19 @@ export async function requestEligibilityClassification(
   });
 }
 
+function directSchema(ids: string[]) {
+  const schema = analysisSchemaForEvidence(ids);
+  const { recap_findings: excluded, ...properties } = schema.properties;
+  void excluded;
+  return { ...schema, properties, required: Object.keys(properties) };
+}
+
 export async function requestPostInterviewAnalysis(
   input: AnalysisModelInput,
 ): Promise<StructuredOutputModelResult> {
   return requestStructuredOutput({
-    formatName: "gfoa_post_interview_output",
-    schema: analysisSchemaForEvidence(input.evidenceIds, input.turns),
+    formatName: "gfoa_direct",
+    schema: directSchema(input.evidenceIds),
     schemaVersion: STRUCTURED_SCHEMA_VERSION,
     systemPrompt: await loadPostInterviewPrompt(),
     input,

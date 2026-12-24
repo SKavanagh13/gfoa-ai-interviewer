@@ -80,9 +80,8 @@ describe("post-interview analysis request", () => {
     expect(schema.$defs.participantSegment.enum).toEqual(["answer"]);
     const reference = { $ref: "#/$defs/participantSegment" };
     const properties = schema.properties;
-    expect(schema.required).toContain("recap_findings");
-    expect(properties.recap_findings.items.properties.interviewer_turn.enum).toEqual([1]);
-    expect(properties.recap_findings.items.properties.participant_turn.enum).toEqual([2]);
+    expect(schema.required).not.toContain("recap_findings");
+    expect(properties.recap_findings).toBeUndefined();
     expect(properties.objective_results).toMatchObject({ minItems: 6, maxItems: 6 });
     expect(properties.topic_tags.maxItems).toBe(5);
     expect(properties.representative_quotes.maxItems).toBe(3);
@@ -93,10 +92,7 @@ describe("post-interview analysis request", () => {
     const specification = await readFile(path.join(process.cwd(), "docs/locked/03-per-interview-output-specification.md"), "utf8");
     expect(instructions).toContain(specification);
     expect(instructions).toContain(`Version: ${ANALYSIS_PROMPT_VERSION}`);
-    expect(instructions).toContain("hide the recap");
-    expect(instructions).toContain("A bare yes cannot supply a missing detail");
-    expect(instructions).toContain("participant's correction");
-    expect(instructions).toContain("evidence gap in limitations");
+    expect(instructions).toContain("All interviewer turns are withheld");
     expect(body).toMatchObject({ model: "gpt-4o-mini", tools: [], text: { format: { strict: true, type: "json_schema" } } });
     expect(JSON.parse(body.input[1].content[0].text)).toMatchObject({
       participant_claims: [{ segment_id: "answer", statement: "Budget timing changed." }],

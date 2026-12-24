@@ -2,8 +2,8 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { AnalysisRepository } from "@/lib/analysis/repository";
-import { requestDirect, requestRecovery } from "./split-analysis";
-import { requestEligibilityClassification } from "@/lib/openai/analysis";
+import { requestRecovery } from "@/lib/analysis/split-analysis";
+import { requestEligibilityClassification, requestPostInterviewAnalysis as requestDirect } from "@/lib/openai/analysis";
 import { createServiceRoleSupabaseRuntimeClient } from "@/lib/supabase/service-role";
 import { compareInterview, models, validPilotIds } from "./analysis-pilot";
 
@@ -17,7 +17,7 @@ async function run() {
   const runCase = async (id: string, index: number) => {
     let stage = "reading case " + (index + 1);
     const comparison = await compareInterview(id, reader, model => {
-      process.env.OPENAI_ANALYSIS_MODEL = model;
+      process.env.OPENAI_POST_INTERVIEW_MODEL = model;
       return {
         requestEligibilityClassification(input) {
           stage = "eligibility for case " + (index + 1) + " with " + model;

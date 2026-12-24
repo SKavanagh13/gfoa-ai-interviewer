@@ -1,3 +1,4 @@
+import { requestRecovery, qualifyRecaps, recoveryVersion } from "@/lib/analysis/split-analysis";
 import { getServerRuntimeEnv } from "@/lib/server-runtime-env";
 import { createServiceRoleSupabaseRuntimeClient } from "@/lib/supabase/service-role";
 import {
@@ -55,6 +56,7 @@ export type PostInterviewAnalysisRunnerDependencies = {
   requestEligibilityClassification: (
     input: AnalysisModelInput,
   ) => Promise<StructuredOutputModelResult>;
+  requestRecovery: (input: AnalysisModelInput) => Promise<StructuredOutputModelResult>;
   requestPostInterviewAnalysis: (
     input: AnalysisModelInput,
   ) => Promise<StructuredOutputModelResult>;
@@ -69,6 +71,7 @@ export async function runPostInterviewAnalysis(
     repository: new AnalysisRepository(createServiceRoleSupabaseRuntimeClient()),
     requestEligibilityClassification,
     requestPostInterviewAnalysis,
+    requestRecovery,
   });
 }
 
@@ -81,6 +84,7 @@ export async function enqueuePostInterviewAnalysis(
     repository: new AnalysisRepository(createServiceRoleSupabaseRuntimeClient()),
     requestEligibilityClassification,
     requestPostInterviewAnalysis,
+    requestRecovery,
   });
 }
 
@@ -128,6 +132,7 @@ export async function processPendingAnalysisRun(
     repository: new AnalysisRepository(createServiceRoleSupabaseRuntimeClient()),
     requestEligibilityClassification,
     requestPostInterviewAnalysis,
+    requestRecovery,
   });
 }
 
@@ -176,6 +181,7 @@ export async function drainPendingAnalysisQueue(input: {
       ),
       requestEligibilityClassification,
       requestPostInterviewAnalysis,
+      requestRecovery,
     },
   );
 }
@@ -257,10 +263,11 @@ async function executePostInterviewAnalysis(
   const evidence = segments.filter(segment => segment.isFinal && segment.speaker === "participant");
   // Keep the first evidence assessment independent of recaps. Preserve the
   // canonical labels even when an interviewer turn separates two answers.
+  const participantText = evidence.map(segment =>
+    `[${String(segment.sequenceNumber).padStart(4, "0")}] participant: ${segment.text}`
+  ).join("\n");
   const eligibilityResponse = await dependencies.requestEligibilityClassification({
-    serializedTranscript: evidence.map(segment =>
-      `[${String(segment.sequenceNumber).padStart(4, "0")}] participant: ${segment.text}`
-    ).join("\n"),
+    serializedTranscript: participantText,
     segmentMap: buildSegmentMap(evidence),
     evidenceIds: evidence.map(segment => segment.segmentId),
     participantContext: interview.participantContext,
@@ -321,8 +328,8 @@ async function executePostInterviewAnalysis(
 
   const usable = evidence.filter(segment =>
     eligibilityDecision.participantClaims.some(claim => claim.segment_id === segment.segmentId));
-  const analysisResponse = await dependencies.requestPostInterviewAnalysis({
-    serializedTranscript,
+  const directInput: AnalysisModelInput = {
+    serializedTranscript: participantText,
     turns: {
       participant: evidence.filter(s => eligibilityDecision.damagedSegmentIds.includes(s.segmentId)).map(s => s.sequenceNumber),
       interviewer: segments.filter(s => s.isFinal && s.speaker === "interviewer").map(s => s.sequenceNumber),
@@ -332,7 +339,24 @@ async function executePostInterviewAnalysis(
     evidenceIds: usable.map(segment => segment.segmentId),
     participantContext: interview.participantContext,
     interviewMetadata: { end_disposition: interview.endDisposition ?? null },
-  });
+  };
+  const direct = await dependencies.requestPostInterviewAnalysis(directInput);
+  const analysisResponse = {
+    ...direct,
+    usage: { ...direct.usage },
+    rawResponse: {
+      eligibility: eligibilityResponse.rawResponse, direct: direct.rawResponse,
+      recoveryVersion, recovery: null as StructuredOutputModelResult["rawResponse"],
+      recoveryStatus: "not_needed",
+    },
+  };
+  function addUsage(response: StructuredOutputModelResult) {
+    for (const key of ["inputTokens", "outputTokens"] as const) {
+      const a = analysisResponse.usage[key], b = response.usage[key];
+      analysisResponse.usage[key] = a === null || b === null ? null : a + b;
+    }
+  }
+  addUsage(eligibilityResponse);
 
   if (analysisResponse.errorMessage) {
     await repository.markAnalysisRunFailed(analysisId, {
@@ -373,9 +397,33 @@ async function executePostInterviewAnalysis(
     return { status: "failed", analysisId, errorMessage: validation.errorMessage };
   }
 
-  validation.output.recap_findings = resolveRecaps(
-    validation.output.recap_findings, segments, usable.map(s => s.segmentId), eligibilityDecision.damagedSegmentIds,
-  );
+  validation.output.recap_findings = [];
+  if (directInput.turns?.participant.length && directInput.turns.interviewer.length) {
+    const existingFindings = validation.output.objective_results
+      .filter(row => row.supporting_segment_ids.length).map(row => row.narrative_summary);
+    existingFindings.push(...eligibilityDecision.participantClaims.map(claim => claim.statement));
+    try {
+      const recovery = await dependencies.requestRecovery({
+        ...directInput, serializedTranscript, existingFindings, participantClaims: undefined,
+        segmentMap: "", participantContext: {},
+      });
+      analysisResponse.rawResponse.recovery = recovery.rawResponse;
+      addUsage(recovery);
+      if (recovery.errorMessage || !recovery.parsed || typeof recovery.parsed !== "object"
+          || !("recap_findings" in recovery.parsed) || !Array.isArray(recovery.parsed.recap_findings)) {
+        throw new Error("Incomplete supplemental analysis");
+      }
+      analysisResponse.rawResponse.recoveryStatus = "completed";
+      validation.output.recap_findings = resolveRecaps(
+        qualifyRecaps(recovery.parsed, segments, existingFindings),
+        segments, directInput.evidenceIds, eligibilityDecision.damagedSegmentIds,
+      );
+    } catch {
+      analysisResponse.rawResponse.recoveryStatus = "unavailable";
+      validation.output.limitations = [validation.output.limitations,
+        "Supplemental recap recovery was unavailable. Only direct findings are included."].filter(Boolean).join(" ");
+    }
+  }
   const verifiedQuotes = verifyQuoteProposals(
     validation.output.representative_quotes,
     segments,

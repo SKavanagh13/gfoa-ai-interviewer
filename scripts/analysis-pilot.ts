@@ -1,8 +1,8 @@
 import {
-  ELIGIBILITY_PROMPT_VERSION, ELIGIBILITY_SCHEMA_VERSION,
+  ANALYSIS_PROMPT_VERSION, STRUCTURED_SCHEMA_VERSION, ELIGIBILITY_PROMPT_VERSION, ELIGIBILITY_SCHEMA_VERSION,
   OUTPUT_SPECIFICATION_VERSION,
 } from "@/lib/analysis/constants";
-import { directVersion, recoveryVersion, qualifyRecaps } from "./split-analysis";
+import { recoveryVersion } from "@/lib/analysis/split-analysis";
 import type { AnalysisRepository } from "@/lib/analysis/repository";
 import {
   runPostInterviewAnalysisWithDependencies,
@@ -36,6 +36,7 @@ export async function compareInterview(id: string, reader: Reader, requestsFor: 
       async (input: Parameters<typeof request>[0]) => {
         if (input.participantClaims) {
           review.participantClaims = input.participantClaims;
+          review.recovery = "not_needed";
           review.damagedTurns = input.turns?.participant;
         }
         const response = await request(input).catch(() => ({
@@ -50,29 +51,11 @@ export async function compareInterview(id: string, reader: Reader, requestsFor: 
     const result = await runPostInterviewAnalysisWithDependencies(id, {
       analysisModel: model,
       requestEligibilityClassification: capture(requests.requestEligibilityClassification),
-      async requestPostInterviewAnalysis(input) {
-        const direct = await capture(requests.requestPostInterviewAnalysis)({
-          ...input,
-          serializedTranscript: segments.filter(s => s.isFinal && s.speaker === "participant")
-            .map(s => "[" + String(s.sequenceNumber).padStart(4, "0") + "] participant: " + s.text).join("\n"),
-          turns: { participant: input.turns?.participant ?? [], interviewer: [] },
-        });
-        if (direct.errorMessage || !direct.parsed || typeof direct.parsed !== "object") return direct;
-        let findings: unknown[] = [];
-        review.recovery = "not_needed";
-        if (input.turns?.participant.length && input.turns.interviewer.length) {
-          const rows = "objective_results" in direct.parsed ? direct.parsed.objective_results : [];
-          const existingFindings = Array.isArray(rows) ? rows.flatMap(row =>
-            typeof row?.narrative_summary === "string" && row?.supporting_segment_ids?.length
-              ? [row.narrative_summary] : []) : [];
-          existingFindings.push(...(input.participantClaims ?? []).map(claim => claim.statement));
-          const recovery = await capture(requests.requestRecovery)({
-            ...input, existingFindings, participantClaims: undefined, segmentMap: "", participantContext: {},
-          });
-          review.recovery = recovery.errorMessage ?? "completed";
-          if (!recovery.errorMessage) findings = qualifyRecaps(recovery.parsed, segments, existingFindings);
-        }
-        return { ...direct, parsed: { ...direct.parsed, recap_findings: findings } };
+      requestPostInterviewAnalysis: capture(requests.requestPostInterviewAnalysis),
+      async requestRecovery(input) {
+        const result = await capture(requests.requestRecovery)(input);
+        review.recovery = result.errorMessage ?? "completed";
+        return result;
       },
       repository: {
         async loadInterviewForAnalysis() { return interview; },
@@ -100,8 +83,8 @@ export async function compareInterview(id: string, reader: Reader, requestsFor: 
     });
   }
   return {
-    analysisPrompt: directVersion, recoveryPrompt: recoveryVersion, eligibilityPrompt: ELIGIBILITY_PROMPT_VERSION,
-    analysisSchema: directVersion, eligibilitySchema: ELIGIBILITY_SCHEMA_VERSION,
+    analysisPrompt: ANALYSIS_PROMPT_VERSION, recoveryPrompt: recoveryVersion, eligibilityPrompt: ELIGIBILITY_PROMPT_VERSION,
+    analysisSchema: STRUCTURED_SCHEMA_VERSION, eligibilitySchema: ELIGIBILITY_SCHEMA_VERSION,
     specification: OUTPUT_SPECIFICATION_VERSION, runs,
   };
 }

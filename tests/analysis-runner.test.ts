@@ -1,4 +1,4 @@
-import { qualifyRecaps, repeatsDirect } from "@/scripts/split-analysis";
+import { qualifyRecaps, repeatsDirect } from "@/lib/analysis/split-analysis";
 import { describe, expect, it, vi } from "vitest";
 import { compareInterview, validPilotIds } from "@/scripts/analysis-pilot";
 import {
@@ -193,11 +193,12 @@ function createDependencies(
           rationale: "The participant explains a central point and why it matters.",
         },
         rawResponse: {},
-        usage: { inputTokens: null, outputTokens: null },
+        usage: { inputTokens: 0, outputTokens: 0 },
         refusal: null,
         errorMessage: null,
       };
     },
+    async requestRecovery() { throw new Error("Unexpected recovery"); },
     async requestPostInterviewAnalysis() {
       calls.analysisRequests += 1;
       return {
@@ -229,7 +230,10 @@ describe("Wave 5 analysis runner", () => {
     const load = vi.spyOn(dependencies.repository, "loadCanonicalTranscriptSegments");
     const comparison = await compareInterview("interview-1", dependencies.repository, () => ({
       requestRecovery: async () => { throw new Error("Unexpected recap request"); },
-      requestEligibilityClassification: dependencies.requestEligibilityClassification,
+      async requestEligibilityClassification(input) {
+        return { ...await dependencies.requestEligibilityClassification(input),
+          usage: { inputTokens: null, outputTokens: null } };
+      },
       async requestPostInterviewAnalysis(input) {
         const response = await dependencies.requestPostInterviewAnalysis(input);
         return { ...response, usage: { inputTokens: 1000, outputTokens: 1000 } };
@@ -270,7 +274,7 @@ describe("Wave 5 analysis runner", () => {
       .toMatchObject([{ source: "recap_only" }]);
   });
 
-  it("isolates direct findings and caps unrelated recap support", async () => {
+  it.each([false, true])("isolates direct findings with recovery failure=%s", async (failure) => {
     const { dependencies } = createDependencies();
     dependencies.repository.loadCanonicalTranscriptSegments = async () => [
       participantSegment(longParticipantText()),
@@ -290,6 +294,7 @@ describe("Wave 5 analysis runner", () => {
       },
       async requestRecovery(input) {
         recovery(input.serializedTranscript);
+        if (failure) throw new Error("Recovery unavailable");
         const response = await dependencies.requestPostInterviewAnalysis(input);
         return { ...response, parsed: { objective_results: [], recap_findings: [{
           participant_turn: 2, interviewer_turn: 3, objective: "innovation_orientation",
@@ -302,7 +307,8 @@ describe("Wave 5 analysis runner", () => {
     for (const run of result.runs) {
       expect(run.review.output).toMatchObject({
         objective_results: validOutput().objective_results,
-        recap_findings: [{ source: "recap_only", weight: "low" }],
+        recap_findings: failure ? [] : [{ source: "recap_only", weight: "low" }],
+        ...(failure ? { limitations: expect.stringContaining("recovery was unavailable") } : {}),
       });
       expect(run.usage).toHaveLength(3);
     }
@@ -451,7 +457,7 @@ describe("Wave 5 analysis runner", () => {
     expect(calls.analysisRequests).toBe(0);
   });
 
-  it("keeps the canonical transcript for analysis but excludes unusable citations", async () => {
+  it("withholds interviewer turns from direct analysis but excludes unusable citations", async () => {
     const { dependencies, calls } = createDependencies();
     dependencies.repository.loadCanonicalTranscriptSegments = async () => [
       participantSegment(longParticipantText()),
@@ -461,7 +467,7 @@ describe("Wave 5 analysis runner", () => {
     ];
     const analyze = dependencies.requestPostInterviewAnalysis;
     dependencies.requestPostInterviewAnalysis = async input => {
-      expect(input.serializedTranscript).toContain("You ran a trial.");
+      expect(input.serializedTranscript).not.toContain("You ran a trial.");
       expect(input.evidenceIds).toEqual(["segment-1"]);
       expect(input.participantClaims).toEqual([{ segment_id: "segment-1", statement: "The budget process changed quickly." }]);
       expect(input.segmentMap).not.toContain("fragment");

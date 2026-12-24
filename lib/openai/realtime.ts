@@ -1,6 +1,17 @@
 import { getServerRuntimeEnv } from "@/lib/server-runtime-env";
 import { buildLiveInterviewPrompt } from "@/lib/interview/live-prompt";
 
+// Participant transcription only. Keep this independent of the live interview
+// instructions, participant context, and expected answers.
+const transcriptionContextV1 = {
+  model: "gpt-4o-mini-transcribe",
+  language: "en",
+  prompt:
+    "Transcribe the speaker's words as spoken, including hesitations and incomplete phrases. " +
+    "Public finance spellings, only when spoken: GFOA, GASB, ACFR, GAAP, ERP, fund accounting. " +
+    "Do not expand acronyms, complete answers, or add words during silence.",
+} as const;
+
 export type RealtimeCallResult = {
   sdpAnswer: string;
   callId: string;
@@ -47,9 +58,7 @@ export function buildRealtimeSessionPayload(input: CreateRealtimeCallInput) {
     }),
     audio: {
       input: {
-        transcription: {
-          model: "gpt-4o-mini-transcribe",
-        },
+        transcription: { ...transcriptionContextV1 },
         turn_detection: {
           type: "server_vad",
           threshold: 0.5,

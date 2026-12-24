@@ -4,6 +4,10 @@ Wave 5 keeps directly supported findings at normal weight. A credible recap clar
 
 For example, a recap about testing in one department after a garbled answer can support a low-weight indication of a limited trial. It cannot supply a participant quotation. If the participant directly denies a trial, exclude the recap interpretation.
 
+## Expanded pilot
+
+Passing thirteen distinct eligible candidate IDs selects GPT-5.4 mini only, with up to three cases in parallel and 39 API requests. Recovery sees the direct findings to avoid repetition. A second check suppresses matching text or substantial keyword overlap. This can miss paraphrases or omit closely related details.
+
 ## Four-case model comparison
 
 Run the command below in a separate process with the existing analysis worker environment loaded, including its Supabase and OpenAI settings. The script reads each stable transcript once and uses the same input for both models. It calls the paid API up to 24 times, including eligibility checks. Pass only one UUID for an isolated retry of up to six calls. It never queues work or writes to Supabase. Do not change the production model setting.
@@ -25,4 +29,4 @@ Compare the two new runs with each other to assess the model effect. Compare eac
 
 ## Decision boundary
 
-This guidance follows the [output specification, section 2](locked/03-per-interview-output-specification.md) and [technical specification, sections 5.2 and 6–8](locked/05-ai-voice-interviewer-mvp-technical-specification.md). Eligibility v7 extracts specific claims from finalized participant turns without interviewer recaps. Only turns independently identified as damaged qualify for recap recovery. The split pilot uses independent direct and recovery requests. Direct analysis sees participant turns only. Recovery receives the canonical transcript only for interviews with flagged damage. Moderate weight also requires an exact participant fragment sharing at least two substantive English terms with the finding. This conservative heuristic can miss paraphrases and cannot verify meaning. The production candidate in analysis v11 stores qualified findings with both source references. The pilot checks for direct findings contaminated by indirect details, lost evidence, inaccurate quotes and incorrect weighting.
+This guidance follows the [output specification, section 2](locked/03-per-interview-output-specification.md) and [technical specification, sections 5.2 and 6–8](locked/05-ai-voice-interviewer-mvp-technical-specification.md). Eligibility v7 extracts specific claims from finalized participant turns without interviewer recaps. Only turns independently identified as damaged qualify for recap recovery. The split pilot uses independent direct and recovery requests. Direct analysis sees participant turns only. Recovery receives the canonical transcript only for interviews with flagged damage. Moderate weight also requires an exact participant fragment sharing at least two substantive English terms with both the finding and the interviewer statement. This conservative heuristic can miss paraphrases and cannot verify meaning. The production candidate in analysis v11 stores qualified findings with both source references. The pilot checks for direct findings contaminated by indirect details, lost evidence, inaccurate quotes and incorrect weighting.

@@ -12,7 +12,7 @@ import type { AnalysisUsage } from "@/lib/analysis/types";
 import { estimateModelCostUsd, roundCostUsd } from "@/lib/cost-estimation";
 
 export function validPilotIds(ids: string[]) {
-  return (ids.length === 1 || ids.length === 4) &&
+  return (ids.length === 1 || ids.length === 4 || ids.length === 13) &&
     new Set(ids.map(id => id.toLowerCase())).size === ids.length &&
     ids.every(id => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id));
 }
@@ -22,14 +22,14 @@ type Dependencies = PostInterviewAnalysisRunnerDependencies;
 type Reader = Pick<AnalysisRepository, "loadInterviewForAnalysis" | "loadCanonicalTranscriptSegments">;
 type Requests = Pick<Dependencies, "requestEligibilityClassification" | "requestPostInterviewAnalysis"> & { requestRecovery: Dependencies["requestPostInterviewAnalysis"] };
 
-export async function compareInterview(id: string, reader: Reader, requestsFor: (model: string) => Requests) {
+export async function compareInterview(id: string, reader: Reader, requestsFor: (model: string) => Requests, selected: readonly (typeof models)[number][] = models) {
   const interview = await reader.loadInterviewForAnalysis(id);
   if (!interview || interview.transcriptStatus !== "stable") {
     throw new Error("Pilot requires a stable interview.");
   }
   const segments = await reader.loadCanonicalTranscriptSegments(id);
   const runs = [];
-  for (const model of models) {
+  for (const model of selected) {
     const requests = requestsFor(model);
     const usage: AnalysisUsage[] = [];
     const capture = (request: Requests["requestEligibilityClassification"]) =>
@@ -61,11 +61,16 @@ export async function compareInterview(id: string, reader: Reader, requestsFor: 
         let findings: unknown[] = [];
         review.recovery = "not_needed";
         if (input.turns?.participant.length && input.turns.interviewer.length) {
+          const rows = "objective_results" in direct.parsed ? direct.parsed.objective_results : [];
+          const existingFindings = Array.isArray(rows) ? rows.flatMap(row =>
+            typeof row?.narrative_summary === "string" && row?.supporting_segment_ids?.length
+              ? [row.narrative_summary] : []) : [];
+          existingFindings.push(...(input.participantClaims ?? []).map(claim => claim.statement));
           const recovery = await capture(requests.requestRecovery)({
-            ...input, participantClaims: undefined, segmentMap: "", participantContext: {},
+            ...input, existingFindings, participantClaims: undefined, segmentMap: "", participantContext: {},
           });
           review.recovery = recovery.errorMessage ?? "completed";
-          if (!recovery.errorMessage) findings = qualifyRecaps(recovery.parsed, segments);
+          if (!recovery.errorMessage) findings = qualifyRecaps(recovery.parsed, segments, existingFindings);
         }
         return { ...direct, parsed: { ...direct.parsed, recap_findings: findings } };
       },

@@ -21,6 +21,7 @@ export type AnalysisModelInput = {
   segmentMap: string;
   evidenceIds: string[];
   turns?: { participant: number[]; interviewer: number[] };
+  existingFindings?: string[];
   participantClaims?: EligibilityModelResult["participant_claims"];
   participantContext: Record<string, string | null>;
   interviewMetadata?: { end_disposition: string | null };
@@ -86,6 +87,7 @@ export async function requestStructuredOutput({
             text: JSON.stringify(
               {
                 damaged_participant_turns: input.turns?.participant,
+                existing_direct_findings: input.existingFindings,
                 participant_claims: input.participantClaims,
                 transcript: input.serializedTranscript,
                 segment_map: input.segmentMap,

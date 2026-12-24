@@ -1,4 +1,4 @@
-import { qualifyRecaps } from "@/scripts/split-analysis";
+import { qualifyRecaps, repeatsDirect } from "@/scripts/split-analysis";
 import { describe, expect, it, vi } from "vitest";
 import { compareInterview, validPilotIds } from "@/scripts/analysis-pilot";
 import {
@@ -215,9 +215,10 @@ function createDependencies(
 }
 
 describe("Wave 5 analysis runner", () => {
-  it("allows a single retry or four distinct pilot IDs", () => {
+  it("allows a single retry, four-case comparison or thirteen-case expansion", () => {
     const ids = [1, 2, 3, 4].map(n => "aaaaaaaa-1111-1111-1111-11111111111" + n);
     expect(validPilotIds(ids)).toBe(true);
+    expect(validPilotIds(Array.from({ length: 13 }, (_, i) => ids[0].slice(0, -1) + i.toString(16)))).toBe(true);
     expect(validPilotIds(ids.slice(0, 1))).toBe(true);
     expect(validPilotIds(ids.slice(0, 2))).toBe(false);
     expect(validPilotIds([...ids.slice(0, 3), ids[0].toUpperCase()])).toBe(false);
@@ -254,12 +255,16 @@ describe("Wave 5 analysis runner", () => {
   it("requires matching participant text for partial support and deduplicates one damaged turn", () => {
     const turns = [
       participantSegment("We need practical guidance ..."),
-      { ...participantSegment("Guidance for staff."), speaker: "interviewer" as const, sequenceNumber: 2, segmentId: "recap" },
+      { ...participantSegment("Practical guidance for staff."), speaker: "interviewer" as const, sequenceNumber: 2, segmentId: "recap" },
     ];
     const item = {
       participant_turn: 1, interviewer_turn: 2, source: "partial_with_recap",
       participant_fragment: "practical guidance", statement: "May need practical guidance for staff.",
     };
+    expect(repeatsDirect("Budgeting and economic pressure affect quality of work", ["Economic pressure on the budget affects quality of work."])).toBe(true);
+    expect(qualifyRecaps({ recap_findings: [item] }, turns, [item.statement])).toEqual([]);
+    expect(qualifyRecaps({ recap_findings: [item] }, [turns[0], { ...turns[1], text: "You mentioned staffing. Do you need practical guidance?" }]))
+      .toMatchObject([{ source: "recap_only" }]);
     expect(qualifyRecaps({ recap_findings: [item, item] }, turns)).toEqual([item]);
     expect(qualifyRecaps({ recap_findings: [{ ...item, statement: "May try small trials." }] }, turns))
       .toMatchObject([{ source: "recap_only" }]);

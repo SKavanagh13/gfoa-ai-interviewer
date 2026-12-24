@@ -187,6 +187,7 @@ function createDependencies(
         parsed: {
           eligible: true,
           supporting_objective: "current_issue",
+          usable_segment_ids: ["segment-1"],
           supporting_segment_ids: ["segment-1"],
           rationale: "The participant explains a central point and why it matters.",
         },
@@ -363,13 +364,14 @@ describe("Wave 5 analysis runner", () => {
     ];
     const classify = dependencies.requestEligibilityClassification;
     dependencies.requestEligibilityClassification = async input => {
-      expect(input.serializedTranscript).toContain("What changed?");
+      expect(input.serializedTranscript).not.toContain("What changed?");
+      expect(input.serializedTranscript).toContain("[0002] participant:");
       expect(input.segmentMap).not.toContain("segment_id=question");
       expect(input.evidenceIds).toEqual(["segment-1"]);
       const response = await classify(input);
       return { ...response, parsed: {
         eligible: true, supporting_objective: "current_issue",
-        supporting_segment_ids: ["question"], rationale: "Invalid evidence",
+        usable_segment_ids: ["segment-1"], supporting_segment_ids: ["question"], rationale: "Invalid evidence",
       } };
     };
     await enqueuePostInterviewAnalysisWithDependencies("interview-1", dependencies);
@@ -378,6 +380,28 @@ describe("Wave 5 analysis runner", () => {
     expect(calls.recordEligibility).toHaveLength(0);
     expect(calls.markAnalysisRunFailed).toHaveLength(1);
     expect(calls.analysisRequests).toBe(0);
+  });
+
+  it("keeps the canonical transcript for analysis but excludes unusable citations", async () => {
+    const { dependencies, calls } = createDependencies();
+    dependencies.repository.loadCanonicalTranscriptSegments = async () => [
+      participantSegment(longParticipantText()),
+      { ...participantSegment("Uh"), segmentId: "fragment", sequenceNumber: 2, providerEventId: "b" },
+      { ...participantSegment("You ran a trial."), segmentId: "recap", sequenceNumber: 3,
+        providerEventId: "c", speaker: "interviewer" },
+    ];
+    const analyze = dependencies.requestPostInterviewAnalysis;
+    dependencies.requestPostInterviewAnalysis = async input => {
+      expect(input.serializedTranscript).toContain("You ran a trial.");
+      expect(input.evidenceIds).toEqual(["segment-1"]);
+      expect(input.segmentMap).not.toContain("fragment");
+      const output = validOutput();
+      output.objective_results[0].supporting_segment_ids = ["fragment"];
+      return { ...await analyze(input), parsed: output };
+    };
+    const result = await runPostInterviewAnalysisWithDependencies("interview-1", dependencies);
+    expect(result).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("fragment") });
+    expect(calls.persistSucceededAnalysis).toHaveLength(0);
   });
 
   it("does not classify a corrupt transcript as short", async () => {

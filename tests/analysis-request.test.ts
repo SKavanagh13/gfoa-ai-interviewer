@@ -27,13 +27,34 @@ describe("post-interview analysis request", () => {
     expect(JSON.parse(body.input[1].content[0].text)).toMatchObject({
       interview_metadata: null, schema_version: ELIGIBILITY_SCHEMA_VERSION,
     });
-    expect(body.text.format.schema.properties.supporting_segment_ids.items.enum).toEqual(["answer"]);
+    expect(body.text.format.schema.$defs.participantSegment.enum).toEqual(["answer"]);
+    expect(body.text.format.schema.required).toContain("usable_segment_ids");
     expect(body.text.format.name).toBe("gfoa_analysis_eligibility");
     const classifier = body.input[0].content[0].text;
-    expect(classifier).toContain("Version: wave5-analysis-eligibility-v4");
-    expect(classifier).toContain("ignore the recap");
+    expect(classifier).toContain("Version: wave5-analysis-eligibility-v5");
+    expect(classifier).toContain("Only participant turns are shown");
     expect(classifier).toContain("another supported objective");
   });
+  it.each([
+    ["max_output_tokens", "output token limit reached"],
+    ["content_filter", "content filter"],
+    [null, "reason unavailable"],
+  ])("rejects incomplete responses before JSON parsing (%s)", async (reason, message) => {
+    const raw = {
+      status: "incomplete", incomplete_details: { reason },
+      output: [{ content: [{ type: "output_text", text: reason ? "{" : "{}" }] }],
+      usage: { input_tokens: 991, output_tokens: 16384 },
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(raw)));
+    const result = await requestPostInterviewAnalysis({
+      serializedTranscript: "Test", evidenceIds: ["id"], segmentMap: "test", participantContext: {},
+    });
+    expect(result).toMatchObject({
+      parsed: null, rawResponse: raw, usage: { inputTokens: 991, outputTokens: 16384 },
+      errorMessage: expect.stringContaining(String(message)),
+    });
+  });
+
   it("sends the locked specification, current prompt, constrained coding, and disposition", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({
       output: [{ type: "message", content: [{ type: "output_text", text: "{}" }] }],
@@ -56,6 +77,9 @@ describe("post-interview analysis request", () => {
     expect(schema.$defs.participantSegment.enum).toEqual(["answer"]);
     const reference = { $ref: "#/$defs/participantSegment" };
     const properties = schema.properties;
+    expect(properties.objective_results).toMatchObject({ minItems: 6, maxItems: 6 });
+    expect(properties.topic_tags.maxItems).toBe(5);
+    expect(properties.representative_quotes.maxItems).toBe(3);
     expect(properties.objective_results.items.properties.supporting_segment_ids.items).toEqual(reference);
     expect(properties.topic_tags.items.properties.supporting_segment_ids).toMatchObject({ items: reference, minItems: 1 });
     expect(properties.representative_quotes.items.properties.proposed_segment_ids).toMatchObject({ items: reference, minItems: 1 });

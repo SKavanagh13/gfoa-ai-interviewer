@@ -388,6 +388,7 @@ describe("Wave 5 eligibility validation", () => {
   it("does not accept eligibility supported only by an interviewer question", () => {
     expect(validateEligibilityModelResult({
       eligible: true, supporting_objective: "unmet_need", supporting_segment_ids: ["question"],
+      usable_segment_ids: ["question"],
       rationale: "The question asks about useful support.",
     }, [segment({ segmentId: "question", speaker: "interviewer" })])).toMatchObject({ ok: false });
   });
@@ -407,6 +408,7 @@ describe("Wave 5 eligibility validation", () => {
         {
           eligible: true,
           supporting_objective: "current_issue",
+          usable_segment_ids: ["segment-1"],
           supporting_segment_ids: ["segment-1"],
           rationale: "The participant explains why the issue matters.",
         },
@@ -419,6 +421,7 @@ describe("Wave 5 eligibility validation", () => {
         {
           eligible: true,
           supporting_objective: null,
+          usable_segment_ids: [],
           supporting_segment_ids: [],
           rationale: "Word count alone is enough.",
         },

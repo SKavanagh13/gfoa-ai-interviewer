@@ -1,5 +1,7 @@
 import {
   CONFIDENCE_VALUES,
+  MAX_TOPIC_TAGS,
+  MAX_QUOTES,
   COVERAGE_VALUES,
   CODED_FIELD_VALUE_OPTIONS,
   OBJECTIVE_FIELD_NAMES,
@@ -102,6 +104,11 @@ export function validateEligibilityModelResult(
   }
 
   const result = value as EligibilityModelResult;
+  validateSegmentIds(result.usable_segment_ids, segments, "usable_segment_ids", issues);
+  if (Array.isArray(result.usable_segment_ids) && Array.isArray(result.supporting_segment_ids)
+      && result.supporting_segment_ids.some(id => !result.usable_segment_ids.includes(id))) {
+    issues.push("Eligibility cites evidence excluded by the participant-only assessment.");
+  }
 
   if (typeof result.eligible !== "boolean") {
     issues.push("eligible must be a boolean.");
@@ -403,7 +410,7 @@ function validateTopicTags(
     return;
   }
 
-  if (value.length > 5) {
+  if (value.length > MAX_TOPIC_TAGS) {
     issues.push("topic_tags must include no more than five labels.");
   }
 
@@ -444,7 +451,7 @@ function validateQuoteProposals(
     return;
   }
 
-  if (value.length > 3) {
+  if (value.length > MAX_QUOTES) {
     issues.push("representative_quotes must include no more than three quotes.");
   }
 

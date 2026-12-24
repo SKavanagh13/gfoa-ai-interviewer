@@ -1,5 +1,5 @@
 import basePostInterviewOutputSchema from "@/schemas/post-interview-output.schema.json";
-import { CODED_FIELD_VALUE_OPTIONS, OBJECTIVE_FIELD_NAMES } from "@/lib/analysis/constants";
+import { CODED_FIELD_VALUE_OPTIONS, OBJECTIVE_FIELD_NAMES, MAX_TOPIC_TAGS, MAX_QUOTES, OBJECTIVES } from "@/lib/analysis/constants";
 
 const objectiveSchema = basePostInterviewOutputSchema.properties.objective_results.items;
 
@@ -60,6 +60,9 @@ export function analysisSchemaForEvidence(evidenceIds: string[]) {
   const schema = structuredClone(postInterviewOutputSchema);
   const { objective_results, topic_tags, representative_quotes } = schema.properties;
   const items = { $ref: "#/$defs/participantSegment" };
+  Object.assign(objective_results, { minItems: OBJECTIVES.length, maxItems: OBJECTIVES.length });
+  Object.assign(topic_tags, { maxItems: MAX_TOPIC_TAGS });
+  Object.assign(representative_quotes, { maxItems: MAX_QUOTES });
   Object.assign(objective_results.items.properties.supporting_segment_ids, { items });
   Object.assign(topic_tags.items.properties.supporting_segment_ids, { items, minItems: 1 });
   Object.assign(representative_quotes.items.properties.proposed_segment_ids, { items, minItems: 1 });
@@ -71,6 +74,7 @@ export function analysisSchemaForEvidence(evidenceIds: string[]) {
 
 export const eligibilityOutputSchema = (evidenceIds: string[]) => ({
   type: "object",
+  $defs: { participantSegment: { type: "string", enum: evidenceIds } },
   additionalProperties: false,
   properties: {
     eligible: { type: "boolean" },
@@ -86,15 +90,22 @@ export const eligibilityOutputSchema = (evidenceIds: string[]) => ({
         null,
       ],
     },
+    usable_segment_ids: {
+      type: "array",
+      items: { $ref: "#/$defs/participantSegment" },
+      maxItems: evidenceIds.length,
+    },
     supporting_segment_ids: {
       type: "array",
-      items: { type: "string", enum: evidenceIds },
+      items: { $ref: "#/$defs/participantSegment" },
+      maxItems: evidenceIds.length,
     },
     rationale: { type: "string" },
   },
   required: [
     "eligible",
     "supporting_objective",
+    "usable_segment_ids",
     "supporting_segment_ids",
     "rationale",
   ],

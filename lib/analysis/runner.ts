@@ -254,17 +254,16 @@ async function executePostInterviewAnalysis(
 
   const serializedTranscript = buildSerializedTranscript(segments);
   const evidence = segments.filter(segment => segment.isFinal && segment.speaker === "participant");
-  const segmentMap = buildSegmentMap(evidence);
-  const modelInput = {
-    serializedTranscript,
-    segmentMap,
+  // Keep the first evidence assessment independent of recaps. Preserve the
+  // canonical labels even when an interviewer turn separates two answers.
+  const eligibilityResponse = await dependencies.requestEligibilityClassification({
+    serializedTranscript: evidence.map(segment =>
+      `[${String(segment.sequenceNumber).padStart(4, "0")}] participant: ${segment.text}`
+    ).join("\n"),
+    segmentMap: buildSegmentMap(evidence),
     evidenceIds: evidence.map(segment => segment.segmentId),
     participantContext: interview.participantContext,
-    interviewMetadata: { end_disposition: interview.endDisposition ?? null },
-  };
-
-  const eligibilityResponse =
-    await dependencies.requestEligibilityClassification(modelInput);
+  });
 
   const eligibilityDecision = eligibilityResponse.errorMessage
     ? { errorMessage: eligibilityResponse.errorMessage }
@@ -319,8 +318,15 @@ async function executePostInterviewAnalysis(
       analysisModel: dependencies.analysisModel,
     });
 
-  const analysisResponse =
-    await dependencies.requestPostInterviewAnalysis(modelInput);
+  const usable = evidence.filter(segment =>
+    eligibilityDecision.usableSegmentIds.includes(segment.segmentId));
+  const analysisResponse = await dependencies.requestPostInterviewAnalysis({
+    serializedTranscript,
+    segmentMap: buildSegmentMap(usable),
+    evidenceIds: usable.map(segment => segment.segmentId),
+    participantContext: interview.participantContext,
+    interviewMetadata: { end_disposition: interview.endDisposition ?? null },
+  });
 
   if (analysisResponse.errorMessage) {
     await repository.markAnalysisRunFailed(analysisId, {
@@ -343,7 +349,7 @@ async function executePostInterviewAnalysis(
 
   const validation = validatePostInterviewOutput(
     analysisResponse.parsed,
-    segments,
+    usable,
   );
 
   if (!validation.ok) {

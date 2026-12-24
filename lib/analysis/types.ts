@@ -60,6 +60,7 @@ export type PostInterviewOutput = {
 };
 
 export type EligibilityModelResult = {
+  usable_segment_ids: string[];
   eligible: boolean;
   supporting_objective: Objective | null;
   supporting_segment_ids: string[];

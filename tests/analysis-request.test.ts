@@ -66,6 +66,7 @@ describe("post-interview analysis request", () => {
       serializedTranscript: "[0002] participant: Mandatory changes get our attention and we consult our network.",
       evidenceIds: ["answer"],
       segmentMap: "transcript_label=[0002] | segment_id=answer | speaker=participant | is_final=true",
+      turns: { participant: [2], interviewer: [1] },
       participantClaims: [{ segment_id: "answer", statement: "Budget timing changed." }],
       participantContext: { government_type: null },
       interviewMetadata: { end_disposition: "technical_failure" },
@@ -78,6 +79,9 @@ describe("post-interview analysis request", () => {
     expect(schema.$defs.participantSegment.enum).toEqual(["answer"]);
     const reference = { $ref: "#/$defs/participantSegment" };
     const properties = schema.properties;
+    expect(schema.required).toContain("recap_findings");
+    expect(properties.recap_findings.items.properties.interviewer_turn.enum).toEqual([1]);
+    expect(properties.recap_findings.items.properties.participant_turn.enum).toEqual([2]);
     expect(properties.objective_results).toMatchObject({ minItems: 6, maxItems: 6 });
     expect(properties.topic_tags.maxItems).toBe(5);
     expect(properties.representative_quotes.maxItems).toBe(3);

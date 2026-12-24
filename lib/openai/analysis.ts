@@ -20,6 +20,7 @@ export type AnalysisModelInput = {
   serializedTranscript: string;
   segmentMap: string;
   evidenceIds: string[];
+  turns?: { participant: number[]; interviewer: number[] };
   participantClaims?: EligibilityModelResult["participant_claims"];
   participantContext: Record<string, string | null>;
   interviewMetadata?: { end_disposition: string | null };
@@ -47,7 +48,7 @@ export async function requestPostInterviewAnalysis(
 ): Promise<StructuredOutputModelResult> {
   return requestStructuredOutput({
     formatName: "gfoa_post_interview_output",
-    schema: analysisSchemaForEvidence(input.evidenceIds),
+    schema: analysisSchemaForEvidence(input.evidenceIds, input.turns),
     schemaVersion: STRUCTURED_SCHEMA_VERSION,
     systemPrompt: await loadPostInterviewPrompt(),
     input,

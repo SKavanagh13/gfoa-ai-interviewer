@@ -55,7 +55,7 @@ export const postInterviewOutputSchema = {
   },
 };
 
-export function analysisSchemaForEvidence(evidenceIds: string[]) {
+export function analysisSchemaForEvidence(evidenceIds: string[], turns?: { participant: number[]; interviewer: number[] }) {
   // Each request owns its schema so concurrent interviews never share citation IDs.
   const schema = structuredClone(postInterviewOutputSchema);
   const { objective_results, topic_tags, representative_quotes } = schema.properties;
@@ -68,6 +68,26 @@ export function analysisSchemaForEvidence(evidenceIds: string[]) {
   Object.assign(representative_quotes.items.properties.proposed_segment_ids, { items, minItems: 1 });
   return {
     ...schema,
+    required: ["recap_findings", ...schema.required],
+    properties: {
+      recap_findings: {
+        type: "array",
+        maxItems: turns?.interviewer.length ? 12 : 0,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            objective: { type: "string", enum: [...OBJECTIVES] },
+            participant_turn: { type: "integer", enum: turns?.participant.length ? turns.participant : [0] },
+            interviewer_turn: { type: "integer", enum: turns?.interviewer.length ? turns.interviewer : [0] },
+            source: { type: "string", enum: ["partial_with_recap", "recap_only"] },
+            statement: { type: "string" },
+          },
+          required: ["objective", "participant_turn", "interviewer_turn", "source", "statement"],
+        },
+      },
+      ...schema.properties,
+    },
     $defs: { participantSegment: { type: "string", enum: evidenceIds } },
   };
 }

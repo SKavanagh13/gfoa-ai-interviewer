@@ -15,6 +15,7 @@ import {
   AnalysisRepository,
 } from "@/lib/analysis/repository";
 import { validatePostInterviewOutput } from "@/lib/analysis/output-validation";
+import { resolveRecaps } from "@/lib/analysis/recaps";
 import { verifyQuoteProposals } from "@/lib/analysis/quote-verification";
 import type { StructuredOutputModelResult } from "@/lib/analysis/types";
 import { estimateModelCostUsd } from "@/lib/cost-estimation";
@@ -322,6 +323,10 @@ async function executePostInterviewAnalysis(
     eligibilityDecision.participantClaims.some(claim => claim.segment_id === segment.segmentId));
   const analysisResponse = await dependencies.requestPostInterviewAnalysis({
     serializedTranscript,
+    turns: {
+      participant: evidence.map(s => s.sequenceNumber),
+      interviewer: segments.filter(s => s.isFinal && s.speaker === "interviewer").map(s => s.sequenceNumber),
+    },
     participantClaims: eligibilityDecision.participantClaims,
     segmentMap: buildSegmentMap(usable),
     evidenceIds: usable.map(segment => segment.segmentId),
@@ -368,6 +373,9 @@ async function executePostInterviewAnalysis(
     return { status: "failed", analysisId, errorMessage: validation.errorMessage };
   }
 
+  validation.output.recap_findings = resolveRecaps(
+    validation.output.recap_findings, segments, usable.map(s => s.segmentId),
+  );
   const verifiedQuotes = verifyQuoteProposals(
     validation.output.representative_quotes,
     segments,

@@ -1,3 +1,5 @@
+import { resolveRecaps, fieldsWithRecaps } from "@/lib/analysis/recaps";
+import { parseAdminStructuredFields, formatAdminStructuredFieldStatus } from "@/lib/admin/structured-fields";
 import { describe, expect, it } from "vitest";
 import { collectObjectSchemaIssues, postInterviewOutputSchema } from "@/lib/analysis/schema";
 import {
@@ -440,5 +442,31 @@ describe("Wave 5 eligibility validation", () => {
         [segment({})],
       ),
     ).toMatchObject({ ok: false });
+  });
+});
+
+describe("automatic recap evidence", () => {
+  const turns = [
+    segment({ sequenceNumber: 1, speaker: "interviewer", segmentId: "recap", text: "You test ideas locally." }),
+    segment({ sequenceNumber: 2, text: "We test ... [garbled]" }),
+  ];
+  const proposal = {
+    participant_turn: 2, interviewer_turn: 1, objective: "innovation_orientation",
+    source: "partial_with_recap", statement: "May test ideas locally.",
+  };
+  it("retains separate qualified findings without changing direct fields", () => {
+    const result = resolveRecaps([proposal], turns, ["segment-1"]);
+    expect(result[0]).toMatchObject({ weight: "moderate", interviewer_segment_id: "recap", participant_segment_id: "segment-1" });
+    const fields = fieldsWithRecaps([], "innovation_orientation", result);
+    expect(fieldsWithRecaps([], "current_issue", result)).toEqual([]);
+    const [entry] = parseAdminStructuredFields(fields);
+    expect(formatAdminStructuredFieldStatus(entry.valueStatus)).toContain("Moderate weight");
+    expect(entry.value).toBe(proposal.statement);
+  });
+  it("caps uncorroborated evidence at low weight and rejects invalid sources", () => {
+    expect(resolveRecaps([proposal], turns, [])[0]).toMatchObject({ source: "recap_only", weight: "low" });
+    expect(resolveRecaps([{ ...proposal, source: "recap_only" }], turns, ["segment-1"])[0].weight).toBe("low");
+    expect(resolveRecaps([{ ...proposal, interviewer_turn: 2 }, { ...proposal, participant_turn: 3 }], turns, [])).toEqual([]);
+    expect(resolveRecaps([proposal], [{ ...turns[0], isFinal: false }, turns[1]], [])).toEqual([]);
   });
 });

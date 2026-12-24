@@ -442,7 +442,7 @@ Suggested fields:
 - `narrative_summary`
 - `coverage`
 - `confidence`
-- `structured_fields` JSONB
+- `structured_fields` JSONB, including separately labeled supplemental interviewer recap findings per output specification section 2. Store the source class, reduced weight and both finalized segment IDs separately from direct citations. Validate speaker roles automatically. No review queue is required.
 - `supporting_segment_ids` UUID array or normalized relation
 - timestamps
 

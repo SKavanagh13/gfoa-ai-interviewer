@@ -40,6 +40,7 @@ export type RepresentativeQuoteProposal = {
 };
 
 export type PostInterviewOutput = {
+  recap_findings?: import("@/lib/analysis/recaps").RecapFinding[];
   overview: {
     overall_summary: string;
     primary_takeaway: string;

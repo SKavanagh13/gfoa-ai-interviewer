@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { compareInterview } from "@/scripts/analysis-pilot";
 import {
   drainPendingAnalysisQueueWithDependencies,
   enqueuePostInterviewAnalysisWithDependencies,
@@ -212,6 +213,52 @@ function createDependencies(
 }
 
 describe("Wave 5 analysis runner", () => {
+  it("compares both models on one transcript without touching stored runs or eligibility", async () => {
+    const { dependencies, calls } = createDependencies();
+    const load = vi.spyOn(dependencies.repository, "loadCanonicalTranscriptSegments");
+    const comparison = await compareInterview("interview-1", dependencies.repository, () => ({
+      requestEligibilityClassification: dependencies.requestEligibilityClassification,
+      async requestPostInterviewAnalysis(input) {
+        const response = await dependencies.requestPostInterviewAnalysis(input);
+        return { ...response, usage: { inputTokens: 1000, outputTokens: 1000 } };
+      },
+    }));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(comparison.runs.map(run => run.model)).toEqual(["gpt-4o-mini", "gpt-5.4-mini-2026-03-17"]);
+    for (const run of comparison.runs) {
+      expect(run.status).toBe("succeeded");
+      expect(run.estimatedUsd).toBeNull(); // Eligibility usage is unknown.
+      expect(run.review.output).toMatchObject({
+        objective_results: validOutput().objective_results,
+        representative_quotes: [{ verification_status: "accepted" }],
+      });
+    }
+    expect(calls.recordEligibility).toHaveLength(0);
+    expect(calls.createPendingAnalysisRun).toHaveLength(0);
+    expect(calls.markAnalysisRunFailed).toHaveLength(0);
+    expect(calls.persistSucceededAnalysis).toHaveLength(0);
+  });
+
+  it("keeps a failed pilot assessment separate from the other model", async () => {
+    const { dependencies, calls } = createDependencies();
+    const comparison = await compareInterview("interview-1", dependencies.repository, model => ({
+      async requestEligibilityClassification(input) {
+        const response = await dependencies.requestEligibilityClassification(input);
+        return { ...response, parsed: model === "gpt-4o-mini" ? null : response.parsed,
+          usage: { inputTokens: 1000, outputTokens: 1000 } };
+      },
+      async requestPostInterviewAnalysis(input) {
+        return { ...await dependencies.requestPostInterviewAnalysis(input),
+          usage: { inputTokens: 1000, outputTokens: 1000 } };
+      },
+    }));
+    expect(comparison.runs.map(run => [run.status, run.estimatedUsd])).toEqual([
+      ["failed", 0.00075], ["succeeded", 0.0105],
+    ]);
+    expect(calls.analysisRequests).toBe(1);
+    expect(calls.recordEligibility).toHaveLength(0);
+  });
+
   it.each([
     { analysisPromptVersion: "wave5-post-interview-analysis-v4" },
     { structuredSchemaVersion: "wave5-post-interview-output-v3" },

@@ -4,6 +4,10 @@ export type ModelPricing = {
 };
 
 const MODEL_PRICING: Record<string, ModelPricing> = {
+  "gpt-5.4-mini-2026-03-17": {
+    inputUsdPerMillionTokens: 0.75,
+    outputUsdPerMillionTokens: 4.5,
+  },
   "gpt-4o-mini": {
     inputUsdPerMillionTokens: 0.15,
     outputUsdPerMillionTokens: 0.6,

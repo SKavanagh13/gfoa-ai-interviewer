@@ -29,6 +29,10 @@ describe("post-interview analysis request", () => {
     });
     expect(body.text.format.schema.properties.supporting_segment_ids.items.enum).toEqual(["answer"]);
     expect(body.text.format.name).toBe("gfoa_analysis_eligibility");
+    const classifier = body.input[0].content[0].text;
+    expect(classifier).toContain("Version: wave5-analysis-eligibility-v4");
+    expect(classifier).toContain("ignore the recap");
+    expect(classifier).toContain("another supported objective");
   });
   it("sends the locked specification, current prompt, constrained coding, and disposition", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({
@@ -59,6 +63,10 @@ describe("post-interview analysis request", () => {
     const specification = await readFile(path.join(process.cwd(), "docs/locked/03-per-interview-output-specification.md"), "utf8");
     expect(instructions).toContain(specification);
     expect(instructions).toContain(`Version: ${ANALYSIS_PROMPT_VERSION}`);
+    expect(instructions).toContain("hide the recap");
+    expect(instructions).toContain("A bare yes cannot supply a missing detail");
+    expect(instructions).toContain("participant's correction");
+    expect(instructions).toContain("evidence gap in limitations");
     expect(body).toMatchObject({ model: "gpt-4o-mini", tools: [], text: { format: { strict: true, type: "json_schema" } } });
     expect(JSON.parse(body.input[1].content[0].text)).toMatchObject({
       schema_version: STRUCTURED_SCHEMA_VERSION,
@@ -74,11 +82,13 @@ describe("post-interview analysis request", () => {
   });
 
   it("preserves the prior prompt and versions the new instructions consistently", async () => {
-    const prior = await readFile(path.join(process.cwd(), "prompts/versions/wave5-post-interview-analysis-v4.md"), "utf8");
+    const prior = await readFile(path.join(process.cwd(), "prompts/versions/wave5-post-interview-analysis-v6.md"), "utf8");
+    const classifier = await readFile(path.join(process.cwd(), "prompts/versions/wave5-analysis-eligibility-v3.md"), "utf8");
     const current = await readFile(path.join(process.cwd(), "prompts/post-interview-analysis.system.md"), "utf8");
-    expect(prior.startsWith("Version: wave5-post-interview-analysis-v4")).toBe(true);
+    expect(prior.startsWith("Version: wave5-post-interview-analysis-v6")).toBe(true);
+    expect(classifier.startsWith("Version: wave5-analysis-eligibility-v3")).toBe(true);
     expect(current.startsWith(`Version: ${ANALYSIS_PROMPT_VERSION}`)).toBe(true);
-    expect(prior).not.toContain("Each coded value must be ONE exact permitted token");
+    expect(prior).not.toContain("hide the recap");
     expect(current).toContain("Each coded value must be ONE exact permitted token");
   });
 });

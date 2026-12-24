@@ -27,6 +27,7 @@ export async function compareInterview(id: string, reader: Reader, requestsFor: 
     const usage: AnalysisUsage[] = [];
     const capture = (request: Requests["requestEligibilityClassification"]) =>
       async (input: Parameters<typeof request>[0]) => {
+        if (input.participantClaims) review.participantClaims = input.participantClaims;
         const response = await request(input);
         usage.push(response.usage);
         return response;

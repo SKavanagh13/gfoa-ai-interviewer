@@ -319,9 +319,10 @@ async function executePostInterviewAnalysis(
     });
 
   const usable = evidence.filter(segment =>
-    eligibilityDecision.usableSegmentIds.includes(segment.segmentId));
+    eligibilityDecision.participantClaims.some(claim => claim.segment_id === segment.segmentId));
   const analysisResponse = await dependencies.requestPostInterviewAnalysis({
     serializedTranscript,
+    participantClaims: eligibilityDecision.participantClaims,
     segmentMap: buildSegmentMap(usable),
     evidenceIds: usable.map(segment => segment.segmentId),
     participantContext: interview.participantContext,

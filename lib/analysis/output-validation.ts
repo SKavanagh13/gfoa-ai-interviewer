@@ -104,9 +104,22 @@ export function validateEligibilityModelResult(
   }
 
   const result = value as EligibilityModelResult;
-  validateSegmentIds(result.usable_segment_ids, segments, "usable_segment_ids", issues);
-  if (Array.isArray(result.usable_segment_ids) && Array.isArray(result.supporting_segment_ids)
-      && result.supporting_segment_ids.some(id => !result.usable_segment_ids.includes(id))) {
+  const claimIds = new Set<string>();
+  if (!Array.isArray(result.participant_claims)) {
+    issues.push("participant_claims must be an array.");
+  } else {
+    for (const claim of result.participant_claims) {
+      if (!isRecord(claim) || typeof claim.statement !== "string" || !claim.statement.trim()
+          || typeof claim.segment_id !== "string") {
+        issues.push("Every participant claim requires a segment ID and a nonblank statement.");
+        continue;
+      }
+      claimIds.add(claim.segment_id);
+    }
+    validateSegmentIds([...claimIds], segments, "participant_claims", issues);
+  }
+  if (Array.isArray(result.supporting_segment_ids)
+      && result.supporting_segment_ids.some(id => !claimIds.has(id))) {
     issues.push("Eligibility cites evidence excluded by the participant-only assessment.");
   }
 

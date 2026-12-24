@@ -187,7 +187,7 @@ function createDependencies(
         parsed: {
           eligible: true,
           supporting_objective: "current_issue",
-          usable_segment_ids: ["segment-1"],
+          participant_claims: [{ segment_id: "segment-1", statement: "The budget process changed quickly." }],
           supporting_segment_ids: ["segment-1"],
           rationale: "The participant explains a central point and why it matters.",
         },
@@ -229,6 +229,7 @@ describe("Wave 5 analysis runner", () => {
     for (const run of comparison.runs) {
       expect(run.status).toBe("succeeded");
       expect(run.estimatedUsd).toBeNull(); // Eligibility usage is unknown.
+      expect(run.review.participantClaims).toEqual([{ segment_id: "segment-1", statement: "The budget process changed quickly." }]);
       expect(run.review.output).toMatchObject({
         objective_results: validOutput().objective_results,
         representative_quotes: [{ verification_status: "accepted" }],
@@ -371,7 +372,7 @@ describe("Wave 5 analysis runner", () => {
       const response = await classify(input);
       return { ...response, parsed: {
         eligible: true, supporting_objective: "current_issue",
-        usable_segment_ids: ["segment-1"], supporting_segment_ids: ["question"], rationale: "Invalid evidence",
+        participant_claims: [{ segment_id: "segment-1", statement: "The budget process changed quickly." }], supporting_segment_ids: ["question"], rationale: "Invalid evidence",
       } };
     };
     await enqueuePostInterviewAnalysisWithDependencies("interview-1", dependencies);
@@ -394,6 +395,7 @@ describe("Wave 5 analysis runner", () => {
     dependencies.requestPostInterviewAnalysis = async input => {
       expect(input.serializedTranscript).toContain("You ran a trial.");
       expect(input.evidenceIds).toEqual(["segment-1"]);
+      expect(input.participantClaims).toEqual([{ segment_id: "segment-1", statement: "The budget process changed quickly." }]);
       expect(input.segmentMap).not.toContain("fragment");
       const output = validOutput();
       output.objective_results[0].supporting_segment_ids = ["fragment"];

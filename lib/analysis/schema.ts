@@ -90,10 +90,17 @@ export const eligibilityOutputSchema = (evidenceIds: string[]) => ({
         null,
       ],
     },
-    usable_segment_ids: {
+    participant_claims: {
       type: "array",
-      items: { $ref: "#/$defs/participantSegment" },
-      maxItems: evidenceIds.length,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          segment_id: { $ref: "#/$defs/participantSegment" },
+          statement: { type: "string" },
+        },
+        required: ["segment_id", "statement"],
+      },
     },
     supporting_segment_ids: {
       type: "array",
@@ -105,7 +112,7 @@ export const eligibilityOutputSchema = (evidenceIds: string[]) => ({
   required: [
     "eligible",
     "supporting_objective",
-    "usable_segment_ids",
+    "participant_claims",
     "supporting_segment_ids",
     "rationale",
   ],

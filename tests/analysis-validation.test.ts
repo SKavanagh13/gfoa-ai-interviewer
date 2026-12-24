@@ -388,7 +388,7 @@ describe("Wave 5 eligibility validation", () => {
   it("does not accept eligibility supported only by an interviewer question", () => {
     expect(validateEligibilityModelResult({
       eligible: true, supporting_objective: "unmet_need", supporting_segment_ids: ["question"],
-      usable_segment_ids: ["question"],
+      participant_claims: [{ segment_id: "question", statement: "The budget process changed quickly." }],
       rationale: "The question asks about useful support.",
     }, [segment({ segmentId: "question", speaker: "interviewer" })])).toMatchObject({ ok: false });
   });
@@ -402,13 +402,25 @@ describe("Wave 5 eligibility validation", () => {
     ).toBe(3);
   });
 
+  it.each([
+    { segment_id: "segment-1", statement: " " },
+    { segment_id: "missing", statement: "An unsupported finding" },
+    { segment_id: "question", statement: "The interviewer suggested this." },
+  ])("rejects invalid participant claims %o", claim => {
+    expect(validateEligibilityModelResult({
+      eligible: true, supporting_objective: "current_issue",
+      participant_claims: [claim], supporting_segment_ids: ["segment-1"],
+      rationale: "The claim is invalid.",
+    }, [segment({}), segment({ segmentId: "question", speaker: "interviewer" })]).ok).toBe(false);
+  });
+
   it("accepts classifier eligibility only with objective and canonical evidence", () => {
     expect(
       validateEligibilityModelResult(
         {
           eligible: true,
           supporting_objective: "current_issue",
-          usable_segment_ids: ["segment-1"],
+          participant_claims: [{ segment_id: "segment-1", statement: "The budget process changed quickly." }],
           supporting_segment_ids: ["segment-1"],
           rationale: "The participant explains why the issue matters.",
         },
@@ -421,7 +433,7 @@ describe("Wave 5 eligibility validation", () => {
         {
           eligible: true,
           supporting_objective: null,
-          usable_segment_ids: [],
+          participant_claims: [],
           supporting_segment_ids: [],
           rationale: "Word count alone is enough.",
         },

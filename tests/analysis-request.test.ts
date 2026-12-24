@@ -28,10 +28,10 @@ describe("post-interview analysis request", () => {
       interview_metadata: null, schema_version: ELIGIBILITY_SCHEMA_VERSION,
     });
     expect(body.text.format.schema.$defs.participantSegment.enum).toEqual(["answer"]);
-    expect(body.text.format.schema.required).toContain("usable_segment_ids");
+    expect(body.text.format.schema.required).toContain("participant_claims");
     expect(body.text.format.name).toBe("gfoa_analysis_eligibility");
     const classifier = body.input[0].content[0].text;
-    expect(classifier).toContain("Version: wave5-analysis-eligibility-v5");
+    expect(classifier).toContain("Version: wave5-analysis-eligibility-v6");
     expect(classifier).toContain("Only participant turns are shown");
     expect(classifier).toContain("another supported objective");
   });
@@ -66,6 +66,7 @@ describe("post-interview analysis request", () => {
       serializedTranscript: "[0002] participant: Mandatory changes get our attention and we consult our network.",
       evidenceIds: ["answer"],
       segmentMap: "transcript_label=[0002] | segment_id=answer | speaker=participant | is_final=true",
+      participantClaims: [{ segment_id: "answer", statement: "Budget timing changed." }],
       participantContext: { government_type: null },
       interviewMetadata: { end_disposition: "technical_failure" },
     });
@@ -93,6 +94,7 @@ describe("post-interview analysis request", () => {
     expect(instructions).toContain("evidence gap in limitations");
     expect(body).toMatchObject({ model: "gpt-4o-mini", tools: [], text: { format: { strict: true, type: "json_schema" } } });
     expect(JSON.parse(body.input[1].content[0].text)).toMatchObject({
+      participant_claims: [{ segment_id: "answer", statement: "Budget timing changed." }],
       schema_version: STRUCTURED_SCHEMA_VERSION,
       interview_metadata: { end_disposition: "technical_failure" },
     });

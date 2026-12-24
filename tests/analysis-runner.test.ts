@@ -1,3 +1,4 @@
+import { qualifyRecaps } from "@/scripts/split-analysis";
 import { describe, expect, it, vi } from "vitest";
 import { compareInterview, validPilotIds } from "@/scripts/analysis-pilot";
 import {
@@ -226,6 +227,7 @@ describe("Wave 5 analysis runner", () => {
     const { dependencies, calls } = createDependencies();
     const load = vi.spyOn(dependencies.repository, "loadCanonicalTranscriptSegments");
     const comparison = await compareInterview("interview-1", dependencies.repository, () => ({
+      requestRecovery: async () => { throw new Error("Unexpected recap request"); },
       requestEligibilityClassification: dependencies.requestEligibilityClassification,
       async requestPostInterviewAnalysis(input) {
         const response = await dependencies.requestPostInterviewAnalysis(input);
@@ -249,9 +251,62 @@ describe("Wave 5 analysis runner", () => {
     expect(calls.persistSucceededAnalysis).toHaveLength(0);
   });
 
+  it("requires matching participant text for partial support and deduplicates one damaged turn", () => {
+    const turns = [
+      participantSegment("We need practical guidance ..."),
+      { ...participantSegment("Guidance for staff."), speaker: "interviewer" as const, sequenceNumber: 2, segmentId: "recap" },
+    ];
+    const item = {
+      participant_turn: 1, interviewer_turn: 2, source: "partial_with_recap",
+      participant_fragment: "practical guidance", statement: "May need practical guidance for staff.",
+    };
+    expect(qualifyRecaps({ recap_findings: [item, item] }, turns)).toEqual([item]);
+    expect(qualifyRecaps({ recap_findings: [{ ...item, statement: "May try small trials." }] }, turns))
+      .toMatchObject([{ source: "recap_only" }]);
+  });
+
+  it("isolates direct findings and caps unrelated recap support", async () => {
+    const { dependencies } = createDependencies();
+    dependencies.repository.loadCanonicalTranscriptSegments = async () => [
+      participantSegment(longParticipantText()),
+      { ...participantSegment("garbled"), segmentId: "bad", sequenceNumber: 2, providerEventId: "bad" },
+      { ...participantSegment("You test ideas locally."), segmentId: "recap", sequenceNumber: 3,
+        providerEventId: "recap", speaker: "interviewer" },
+    ];
+    const recovery = vi.fn();
+    const result = await compareInterview("interview-1", dependencies.repository, () => ({
+      async requestEligibilityClassification(input) {
+        const response = await dependencies.requestEligibilityClassification(input);
+        return { ...response, parsed: { ...response.parsed as object, damaged_segment_ids: ["bad"] } };
+      },
+      async requestPostInterviewAnalysis(input) {
+        expect(input.serializedTranscript).not.toContain("test ideas locally");
+        return dependencies.requestPostInterviewAnalysis(input);
+      },
+      async requestRecovery(input) {
+        recovery(input.serializedTranscript);
+        const response = await dependencies.requestPostInterviewAnalysis(input);
+        return { ...response, parsed: { objective_results: [], recap_findings: [{
+          participant_turn: 2, interviewer_turn: 3, objective: "innovation_orientation",
+          statement: "May test ideas locally.", participant_fragment: "test ideas locally", source: "partial_with_recap",
+        }] } };
+      },
+    }));
+    expect(recovery).toHaveBeenCalledTimes(2);
+    expect(recovery).toHaveBeenCalledWith(expect.stringContaining("test ideas locally"));
+    for (const run of result.runs) {
+      expect(run.review.output).toMatchObject({
+        objective_results: validOutput().objective_results,
+        recap_findings: [{ source: "recap_only", weight: "low" }],
+      });
+      expect(run.usage).toHaveLength(3);
+    }
+  });
+
   it("keeps a failed pilot assessment separate from the other model", async () => {
     const { dependencies, calls } = createDependencies();
     const comparison = await compareInterview("interview-1", dependencies.repository, model => ({
+      requestRecovery: async () => { throw new Error("Unexpected recap request"); },
       async requestEligibilityClassification(input) {
         const response = await dependencies.requestEligibilityClassification(input);
         return { ...response, parsed: model === "gpt-4o-mini" ? null : response.parsed,

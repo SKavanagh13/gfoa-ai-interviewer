@@ -2,7 +2,8 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { AnalysisRepository } from "@/lib/analysis/repository";
-import { requestEligibilityClassification, requestPostInterviewAnalysis } from "@/lib/openai/analysis";
+import { requestDirect, requestRecovery } from "./split-analysis";
+import { requestEligibilityClassification } from "@/lib/openai/analysis";
 import { createServiceRoleSupabaseRuntimeClient } from "@/lib/supabase/service-role";
 import { compareInterview, validPilotIds } from "./analysis-pilot";
 
@@ -26,7 +27,11 @@ async function run() {
         },
         requestPostInterviewAnalysis(input) {
           stage = "analysis for case " + (index + 1) + " with " + model;
-          return requestPostInterviewAnalysis(input);
+          return requestDirect(input);
+        },
+        requestRecovery(input) {
+          stage = "recap recovery for case " + (index + 1) + " with " + model;
+          return requestRecovery(input);
         },
       };
     });

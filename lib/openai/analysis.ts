@@ -55,7 +55,7 @@ export async function requestPostInterviewAnalysis(
   });
 }
 
-async function requestStructuredOutput({
+export async function requestStructuredOutput({
   formatName,
   schema,
   schemaVersion,

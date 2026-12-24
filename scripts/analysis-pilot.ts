@@ -1,7 +1,8 @@
 import {
-  ANALYSIS_PROMPT_VERSION, ELIGIBILITY_PROMPT_VERSION, ELIGIBILITY_SCHEMA_VERSION,
-  OUTPUT_SPECIFICATION_VERSION, STRUCTURED_SCHEMA_VERSION,
+  ELIGIBILITY_PROMPT_VERSION, ELIGIBILITY_SCHEMA_VERSION,
+  OUTPUT_SPECIFICATION_VERSION,
 } from "@/lib/analysis/constants";
+import { directVersion, recoveryVersion, qualifyRecaps } from "./split-analysis";
 import type { AnalysisRepository } from "@/lib/analysis/repository";
 import {
   runPostInterviewAnalysisWithDependencies,
@@ -19,7 +20,7 @@ export function validPilotIds(ids: string[]) {
 export const models = ["gpt-4o-mini", "gpt-5.4-mini-2026-03-17"] as const;
 type Dependencies = PostInterviewAnalysisRunnerDependencies;
 type Reader = Pick<AnalysisRepository, "loadInterviewForAnalysis" | "loadCanonicalTranscriptSegments">;
-type Requests = Pick<Dependencies, "requestEligibilityClassification" | "requestPostInterviewAnalysis">;
+type Requests = Pick<Dependencies, "requestEligibilityClassification" | "requestPostInterviewAnalysis"> & { requestRecovery: Dependencies["requestPostInterviewAnalysis"] };
 
 export async function compareInterview(id: string, reader: Reader, requestsFor: (model: string) => Requests) {
   const interview = await reader.loadInterviewForAnalysis(id);
@@ -37,7 +38,10 @@ export async function compareInterview(id: string, reader: Reader, requestsFor: 
           review.participantClaims = input.participantClaims;
           review.damagedTurns = input.turns?.participant;
         }
-        const response = await request(input);
+        const response = await request(input).catch(() => ({
+          parsed: null, rawResponse: null, errorMessage: "Pilot request failed before a readable response.",
+          refusal: null, usage: { inputTokens: null, outputTokens: null },
+        }));
         usage.push(response.usage);
         return response;
       };
@@ -46,7 +50,25 @@ export async function compareInterview(id: string, reader: Reader, requestsFor: 
     const result = await runPostInterviewAnalysisWithDependencies(id, {
       analysisModel: model,
       requestEligibilityClassification: capture(requests.requestEligibilityClassification),
-      requestPostInterviewAnalysis: capture(requests.requestPostInterviewAnalysis),
+      async requestPostInterviewAnalysis(input) {
+        const direct = await capture(requests.requestPostInterviewAnalysis)({
+          ...input,
+          serializedTranscript: segments.filter(s => s.isFinal && s.speaker === "participant")
+            .map(s => "[" + String(s.sequenceNumber).padStart(4, "0") + "] participant: " + s.text).join("\n"),
+          turns: { participant: input.turns?.participant ?? [], interviewer: [] },
+        });
+        if (direct.errorMessage || !direct.parsed || typeof direct.parsed !== "object") return direct;
+        let findings: unknown[] = [];
+        review.recovery = "not_needed";
+        if (input.turns?.participant.length && input.turns.interviewer.length) {
+          const recovery = await capture(requests.requestRecovery)({
+            ...input, participantClaims: undefined, segmentMap: "", participantContext: {},
+          });
+          review.recovery = recovery.errorMessage ?? "completed";
+          if (!recovery.errorMessage) findings = qualifyRecaps(recovery.parsed, segments);
+        }
+        return { ...direct, parsed: { ...direct.parsed, recap_findings: findings } };
+      },
       repository: {
         async loadInterviewForAnalysis() { return interview; },
         async loadCanonicalTranscriptSegments() { return segments; },
@@ -73,8 +95,8 @@ export async function compareInterview(id: string, reader: Reader, requestsFor: 
     });
   }
   return {
-    analysisPrompt: ANALYSIS_PROMPT_VERSION, eligibilityPrompt: ELIGIBILITY_PROMPT_VERSION,
-    analysisSchema: STRUCTURED_SCHEMA_VERSION, eligibilitySchema: ELIGIBILITY_SCHEMA_VERSION,
+    analysisPrompt: directVersion, recoveryPrompt: recoveryVersion, eligibilityPrompt: ELIGIBILITY_PROMPT_VERSION,
+    analysisSchema: directVersion, eligibilitySchema: ELIGIBILITY_SCHEMA_VERSION,
     specification: OUTPUT_SPECIFICATION_VERSION, runs,
   };
 }

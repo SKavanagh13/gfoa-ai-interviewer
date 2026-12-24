@@ -2,7 +2,9 @@ import type { FinalTranscriptSegment } from "@/lib/interview/session-repository"
 import { containsCompletedInterviewClosing } from "@/lib/interview/completion-signal";
 
 export type SidebandParsedEvent =
-  | { kind: "transcript"; segment: FinalTranscriptSegment }
+  | { kind: "turn"; itemId: string; speaker: "participant" | "interviewer" | "system"; previousItemId?: string | null }
+  | { kind: "transcript"; itemId?: string; segment: FinalTranscriptSegment }
+  | { kind: "transcriptionFailed" }
   | { kind: "usage"; inputTokens?: number; outputTokens?: number }
   | { kind: "completedClosing" }
   | { kind: "outputAudioStopped" }
@@ -12,6 +14,9 @@ export type SidebandParsedEvent =
 type RealtimeEvent = {
   type?: string;
   event_id?: string;
+  item_id?: string;
+  previous_item_id?: string | null;
+  item?: { id?: string; role?: string };
   transcript?: string;
   response?: {
     status?: string;
@@ -20,6 +25,7 @@ type RealtimeEvent = {
       output_tokens?: number;
     };
     output?: Array<{
+      id?: string;
       role?: string;
       content?: Array<{
         type?: string;
@@ -31,10 +37,24 @@ type RealtimeEvent = {
 };
 
 export function parseSidebandEvent(event: RealtimeEvent): SidebandParsedEvent[] {
+  if (event.type === "conversation.item.input_audio_transcription.failed") {
+    return [{ kind: "transcriptionFailed" }];
+  }
+  if (event.type === "input_audio_buffer.committed" && event.item_id) {
+    return [{ kind: "turn", itemId: event.item_id, speaker: "participant",
+      previousItemId: event.previous_item_id }];
+  }
+  if ((event.type === "conversation.item.added" || event.type === "conversation.item.created")
+      && event.item?.id) {
+    const role = event.item.role;
+    return [{ kind: "turn", itemId: event.item.id, previousItemId: event.previous_item_id,
+      speaker: role === "user" ? "participant" : role === "assistant" ? "interviewer" : "system" }];
+  }
   if (event.type === "conversation.item.input_audio_transcription.completed") {
     return [
       {
         kind: "transcript",
+        itemId: event.item_id,
         segment: {
           speaker: "participant",
           text: event.transcript ?? "",
@@ -58,6 +78,7 @@ export function parseSidebandEvent(event: RealtimeEvent): SidebandParsedEvent[] 
         if (text.trim()) {
           parsed.push({
             kind: "transcript",
+            itemId: item.id,
             segment: {
               speaker: "interviewer",
               text,

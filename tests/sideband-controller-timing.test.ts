@@ -142,6 +142,7 @@ describe("sideband controller timing signals", () => {
   it("sends timing system items through the sideband WebSocket", async () => {
     const repository = {
       markSidebandConnected: vi.fn(async () => {}),
+      latestTranscriptSequence: vi.fn(async () => 0),
       insertFinalTranscriptSegment: vi.fn(async () => {}),
       recordUsage: vi.fn(async () => {}),
       markParticipantEnded: vi.fn(async () => {}),
@@ -201,6 +202,7 @@ describe("sideband controller timing signals", () => {
   it("attempts canonical stabilization when sideband closes without the session-end signal", async () => {
     const repository = {
       markSidebandConnected: vi.fn(async () => {}),
+      latestTranscriptSequence: vi.fn(async () => 0),
       insertFinalTranscriptSegment: vi.fn(async () => {}),
       recordUsage: vi.fn(async () => {}),
       markParticipantEnded: vi.fn(async () => {}),
@@ -233,13 +235,38 @@ describe("sideband controller timing signals", () => {
     expect(repository.markTranscriptFailed).not.toHaveBeenCalled();
   });
 
-  it("persists transcript events sequentially before stabilizing", async () => {
+  it.each([
+    { type: "input_audio_buffer.committed", item_id: "missing" },
+    { type: "conversation.item.input_audio_transcription.failed", item_id: "failed" },
+  ])("blocks stabilization on an unresolved $type", async event => {
+    const repository = {
+      markSidebandConnected: vi.fn(async () => {}),
+      markParticipantEnded: vi.fn(async () => {}),
+      markSidebandClosed: vi.fn(async () => {}),
+      markTranscriptStable: vi.fn(async () => {}),
+      markTranscriptFailed: vi.fn(async () => {}),
+    };
+    const controller = runSidebandController({
+      interviewId: "interview-1", callId: "rtc_123",
+      repository: repository as never, WebSocketCtor: FakeWebSocket as never,
+    });
+    const ws = FakeWebSocket.instances[0];
+    ws.emit("open");
+    ws.emit("message", JSON.stringify(event) as never);
+    ws.close();
+    await controller;
+    expect(repository.markTranscriptFailed).toHaveBeenCalledWith("interview-1", 5000, expect.any(String));
+    expect(repository.markTranscriptStable).not.toHaveBeenCalled();
+  });
+
+  it("persists a reply immediately but assigns the delayed answer the earlier position", async () => {
     let releaseFirstInsert!: () => void;
     const firstInsert = new Promise<void>((resolve) => {
       releaseFirstInsert = resolve;
     });
     const repository = {
       markSidebandConnected: vi.fn(async () => {}),
+      latestTranscriptSequence: vi.fn(async () => 4),
       insertFinalTranscriptSegment: vi
         .fn()
         .mockImplementationOnce(async () => {
@@ -263,19 +290,21 @@ describe("sideband controller timing signals", () => {
     const ws = FakeWebSocket.instances[0];
 
     ws.emit("open");
-    ws.emit(
-      "message",
-      JSON.stringify({
-        type: "conversation.item.input_audio_transcription.completed",
-        event_id: "event-1",
-        transcript: "First participant segment.",
-      }) as never,
-    );
+    for (const event of [
+      { type: "input_audio_buffer.committed", item_id: "answer" },
+      { type: "conversation.item.added", item: { id: "answer", role: "user" } },
+      { type: "conversation.item.added", item: { id: "timing", role: "system" }, previous_item_id: "answer" },
+      { type: "conversation.item.added", item: { id: "reply", role: "assistant" }, previous_item_id: "timing" },
+      { type: "response.done", event_id: "event-1", response: {
+        output: [{ id: "reply", role: "assistant", content: [{ transcript: "Thanks." }] }],
+      } },
+    ]) ws.emit("message", JSON.stringify(event) as never);
     ws.emit(
       "message",
       JSON.stringify({
         type: "conversation.item.input_audio_transcription.completed",
         event_id: "event-2",
+        item_id: "answer",
         transcript: "Second participant segment.",
       }) as never,
     );
@@ -293,12 +322,12 @@ describe("sideband controller timing signals", () => {
     expect(repository.insertFinalTranscriptSegment).toHaveBeenNthCalledWith(
       1,
       "interview-1",
-      expect.objectContaining({ providerEventId: "event-1" }),
+      expect.objectContaining({ providerEventId: "event-1", sequenceNumber: 6 }),
     );
     expect(repository.insertFinalTranscriptSegment).toHaveBeenNthCalledWith(
       2,
       "interview-1",
-      expect.objectContaining({ providerEventId: "event-2" }),
+      expect.objectContaining({ providerEventId: "event-2", sequenceNumber: 5 }),
     );
     expect(repository.markTranscriptStable).toHaveBeenCalledWith(
       "interview-1",
@@ -309,6 +338,7 @@ describe("sideband controller timing signals", () => {
   it("marks completed from the finalized assistant closing signal", async () => {
     const repository = {
       markSidebandConnected: vi.fn(async () => {}),
+      latestTranscriptSequence: vi.fn(async () => 0),
       insertFinalTranscriptSegment: vi.fn(async () => {}),
       recordUsage: vi.fn(async () => {}),
       markParticipantEnded: vi.fn(async () => {}),
@@ -381,6 +411,7 @@ describe("sideband controller timing signals", () => {
   it("still hangs up when recording the completed disposition fails", async () => {
     const repository = {
       markSidebandConnected: vi.fn(async () => {}),
+      latestTranscriptSequence: vi.fn(async () => 0),
       insertFinalTranscriptSegment: vi.fn(async () => {}),
       recordUsage: vi.fn(async () => {}),
       markSidebandClosed: vi.fn(async () => {}),
@@ -444,6 +475,7 @@ describe("sideband controller timing signals", () => {
   it("uses a bounded hangup fallback when the closing audio-stop event is absent", async () => {
     const repository = {
       markSidebandConnected: vi.fn(async () => {}),
+      latestTranscriptSequence: vi.fn(async () => 0),
       insertFinalTranscriptSegment: vi.fn(async () => {}),
       recordUsage: vi.fn(async () => {}),
       markParticipantEnded: vi.fn(async () => {}),
@@ -499,6 +531,7 @@ describe("sideband controller timing signals", () => {
   it("enforces the hard cap through the sideband controller path", async () => {
     const repository = {
       markSidebandConnected: vi.fn(async () => {}),
+      latestTranscriptSequence: vi.fn(async () => 0),
       insertFinalTranscriptSegment: vi.fn(async () => {}),
       recordUsage: vi.fn(async () => {}),
       markParticipantEnded: vi.fn(async () => {}),
@@ -557,6 +590,7 @@ describe("sideband controller timing signals", () => {
   it("closes at the 15-minute target when continuation consent is not recorded", async () => {
     const repository = {
       markSidebandConnected: vi.fn(async () => {}),
+      latestTranscriptSequence: vi.fn(async () => 0),
       insertFinalTranscriptSegment: vi.fn(async () => {}),
       recordUsage: vi.fn(async () => {}),
       markSidebandClosed: vi.fn(async () => {}),
@@ -618,6 +652,7 @@ describe("sideband controller timing signals", () => {
   it("still hangs up when recording the target-close disposition fails", async () => {
     const repository = {
       markSidebandConnected: vi.fn(async () => {}),
+      latestTranscriptSequence: vi.fn(async () => 0),
       insertFinalTranscriptSegment: vi.fn(async () => {}),
       recordUsage: vi.fn(async () => {}),
       markSidebandClosed: vi.fn(async () => {}),

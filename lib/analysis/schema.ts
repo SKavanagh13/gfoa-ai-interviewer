@@ -72,7 +72,7 @@ export function analysisSchemaForEvidence(evidenceIds: string[], turns?: { parti
     properties: {
       recap_findings: {
         type: "array",
-        maxItems: turns?.interviewer.length ? 12 : 0,
+        maxItems: turns?.interviewer.length ? turns.participant.length : 0,
         items: {
           type: "object",
           additionalProperties: false,
@@ -110,6 +110,11 @@ export const eligibilityOutputSchema = (evidenceIds: string[]) => ({
         null,
       ],
     },
+    damaged_segment_ids: {
+      type: "array",
+      items: { $ref: "#/$defs/participantSegment" },
+      maxItems: evidenceIds.length,
+    },
     participant_claims: {
       type: "array",
       items: {
@@ -132,6 +137,7 @@ export const eligibilityOutputSchema = (evidenceIds: string[]) => ({
   required: [
     "eligible",
     "supporting_objective",
+    "damaged_segment_ids",
     "participant_claims",
     "supporting_segment_ids",
     "rationale",

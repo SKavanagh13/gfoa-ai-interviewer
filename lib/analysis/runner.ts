@@ -15,7 +15,7 @@ import {
   AnalysisRepository,
 } from "@/lib/analysis/repository";
 import { validatePostInterviewOutput } from "@/lib/analysis/output-validation";
-import { resolveRecaps } from "@/lib/analysis/recaps";
+import { gateDirectEvidence, resolveRecaps } from "@/lib/analysis/recaps";
 import { verifyQuoteProposals } from "@/lib/analysis/quote-verification";
 import type { StructuredOutputModelResult } from "@/lib/analysis/types";
 import { estimateModelCostUsd } from "@/lib/cost-estimation";
@@ -324,7 +324,7 @@ async function executePostInterviewAnalysis(
   const analysisResponse = await dependencies.requestPostInterviewAnalysis({
     serializedTranscript,
     turns: {
-      participant: evidence.map(s => s.sequenceNumber),
+      participant: evidence.filter(s => eligibilityDecision.damagedSegmentIds.includes(s.segmentId)).map(s => s.sequenceNumber),
       interviewer: segments.filter(s => s.isFinal && s.speaker === "interviewer").map(s => s.sequenceNumber),
     },
     participantClaims: eligibilityDecision.participantClaims,
@@ -354,7 +354,7 @@ async function executePostInterviewAnalysis(
   }
 
   const validation = validatePostInterviewOutput(
-    analysisResponse.parsed,
+    gateDirectEvidence(analysisResponse.parsed),
     usable,
   );
 
@@ -374,7 +374,7 @@ async function executePostInterviewAnalysis(
   }
 
   validation.output.recap_findings = resolveRecaps(
-    validation.output.recap_findings, segments, usable.map(s => s.segmentId),
+    validation.output.recap_findings, segments, usable.map(s => s.segmentId), eligibilityDecision.damagedSegmentIds,
   );
   const verifiedQuotes = verifyQuoteProposals(
     validation.output.representative_quotes,

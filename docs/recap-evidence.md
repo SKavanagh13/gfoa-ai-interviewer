@@ -6,7 +6,7 @@ For example, a recap about testing in one department after a garbled answer can 
 
 ## Four-case model comparison
 
-Run the command below in a separate process with the existing analysis worker environment loaded, including its Supabase and OpenAI settings. The script reads each stable transcript once and uses the same input for both models. It calls the paid API up to 16 times, including eligibility checks. It never queues work or writes to Supabase. Do not change the production model setting.
+Run the command below in a separate process with the existing analysis worker environment loaded, including its Supabase and OpenAI settings. The script reads each stable transcript once and uses the same input for both models. It calls the paid API up to 16 times, including eligibility checks. Pass only one UUID for an isolated retry of up to four calls. It never queues work or writes to Supabase. Do not change the production model setting.
 
 ```sh
 node node_modules/tsx/dist/cli.mjs scripts/run-analysis-pilot.ts <garbled-id> <eligibility-id> <tags-id> <control-id>
@@ -25,4 +25,4 @@ Compare the two new runs with each other to assess the model effect. Compare eac
 
 ## Decision boundary
 
-This guidance follows the [output specification, section 2](locked/03-per-interview-output-specification.md) and [technical specification, sections 5.2 and 6–8](locked/05-ai-voice-interviewer-mvp-technical-specification.md). Eligibility v6 extracts specific claims from finalized participant turns without interviewer recaps. Analysis v10 stores qualified findings with both source references. The pilot checks for direct findings contaminated by indirect details, lost evidence, inaccurate quotes and incorrect weighting.
+This guidance follows the [output specification, section 2](locked/03-per-interview-output-specification.md) and [technical specification, sections 5.2 and 6–8](locked/05-ai-voice-interviewer-mvp-technical-specification.md). Eligibility v7 extracts specific claims from finalized participant turns without interviewer recaps. Only turns independently identified as damaged qualify for recap recovery. Analysis v11 stores qualified findings with both source references. The pilot checks for direct findings contaminated by indirect details, lost evidence, inaccurate quotes and incorrect weighting.

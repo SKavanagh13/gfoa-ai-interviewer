@@ -61,6 +61,7 @@ export type PostInterviewOutput = {
 };
 
 export type EligibilityModelResult = {
+  damaged_segment_ids: string[];
   participant_claims: Array<{ segment_id: string; statement: string }>;
   eligible: boolean;
   supporting_objective: Objective | null;

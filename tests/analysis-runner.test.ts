@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { compareInterview } from "@/scripts/analysis-pilot";
+import { compareInterview, validPilotIds } from "@/scripts/analysis-pilot";
 import {
   drainPendingAnalysisQueueWithDependencies,
   enqueuePostInterviewAnalysisWithDependencies,
@@ -187,7 +187,7 @@ function createDependencies(
         parsed: {
           eligible: true,
           supporting_objective: "current_issue",
-          participant_claims: [{ segment_id: "segment-1", statement: "The budget process changed quickly." }],
+          damaged_segment_ids: [], participant_claims: [{ segment_id: "segment-1", statement: "The budget process changed quickly." }],
           supporting_segment_ids: ["segment-1"],
           rationale: "The participant explains a central point and why it matters.",
         },
@@ -214,6 +214,14 @@ function createDependencies(
 }
 
 describe("Wave 5 analysis runner", () => {
+  it("allows a single retry or four distinct pilot IDs", () => {
+    const ids = [1, 2, 3, 4].map(n => "aaaaaaaa-1111-1111-1111-11111111111" + n);
+    expect(validPilotIds(ids)).toBe(true);
+    expect(validPilotIds(ids.slice(0, 1))).toBe(true);
+    expect(validPilotIds(ids.slice(0, 2))).toBe(false);
+    expect(validPilotIds([...ids.slice(0, 3), ids[0].toUpperCase()])).toBe(false);
+    expect(validPilotIds(["invalid"])).toBe(false);
+  });
   it("compares both models on one transcript without touching stored runs or eligibility", async () => {
     const { dependencies, calls } = createDependencies();
     const load = vi.spyOn(dependencies.repository, "loadCanonicalTranscriptSegments");
@@ -372,7 +380,7 @@ describe("Wave 5 analysis runner", () => {
       const response = await classify(input);
       return { ...response, parsed: {
         eligible: true, supporting_objective: "current_issue",
-        participant_claims: [{ segment_id: "segment-1", statement: "The budget process changed quickly." }], supporting_segment_ids: ["question"], rationale: "Invalid evidence",
+        damaged_segment_ids: [], participant_claims: [{ segment_id: "segment-1", statement: "The budget process changed quickly." }], supporting_segment_ids: ["question"], rationale: "Invalid evidence",
       } };
     };
     await enqueuePostInterviewAnalysisWithDependencies("interview-1", dependencies);

@@ -104,6 +104,7 @@ export function validateEligibilityModelResult(
   }
 
   const result = value as EligibilityModelResult;
+  validateSegmentIds(result.damaged_segment_ids, segments, "damaged_segment_ids", issues);
   const claimIds = new Set<string>();
   if (!Array.isArray(result.participant_claims)) {
     issues.push("participant_claims must be an array.");

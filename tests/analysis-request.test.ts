@@ -29,9 +29,10 @@ describe("post-interview analysis request", () => {
     });
     expect(body.text.format.schema.$defs.participantSegment.enum).toEqual(["answer"]);
     expect(body.text.format.schema.required).toContain("participant_claims");
+    expect(body.text.format.schema.required).toContain("damaged_segment_ids");
     expect(body.text.format.name).toBe("gfoa_analysis_eligibility");
     const classifier = body.input[0].content[0].text;
-    expect(classifier).toContain("Version: wave5-analysis-eligibility-v6");
+    expect(classifier).toContain("Version: wave5-analysis-eligibility-v7");
     expect(classifier).toContain("Only participant turns are shown");
     expect(classifier).toContain("another supported objective");
   });

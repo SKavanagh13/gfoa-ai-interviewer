@@ -10,6 +10,12 @@ import {
 import type { AnalysisUsage } from "@/lib/analysis/types";
 import { estimateModelCostUsd, roundCostUsd } from "@/lib/cost-estimation";
 
+export function validPilotIds(ids: string[]) {
+  return (ids.length === 1 || ids.length === 4) &&
+    new Set(ids.map(id => id.toLowerCase())).size === ids.length &&
+    ids.every(id => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id));
+}
+
 export const models = ["gpt-4o-mini", "gpt-5.4-mini-2026-03-17"] as const;
 type Dependencies = PostInterviewAnalysisRunnerDependencies;
 type Reader = Pick<AnalysisRepository, "loadInterviewForAnalysis" | "loadCanonicalTranscriptSegments">;
@@ -27,7 +33,10 @@ export async function compareInterview(id: string, reader: Reader, requestsFor: 
     const usage: AnalysisUsage[] = [];
     const capture = (request: Requests["requestEligibilityClassification"]) =>
       async (input: Parameters<typeof request>[0]) => {
-        if (input.participantClaims) review.participantClaims = input.participantClaims;
+        if (input.participantClaims) {
+          review.participantClaims = input.participantClaims;
+          review.damagedTurns = input.turns?.participant;
+        }
         const response = await request(input);
         usage.push(response.usage);
         return response;

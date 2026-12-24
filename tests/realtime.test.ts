@@ -121,6 +121,19 @@ describe("OpenAI Realtime client", () => {
     );
   });
 
+  it("keeps the transcription glossary independent of participant context and live instructions", () => {
+    const baseline = buildRealtimeSessionPayload({ sdpOffer: "offer" });
+    const session = buildRealtimeSessionPayload({
+      sdpOffer: "offer",
+      participantContext: { stateOrRegion: "Example region" },
+    });
+    const transcription = session.audio.input.transcription;
+    expect(transcription).toEqual(baseline.audio.input.transcription);
+    expect(transcription.prompt).not.toContain("Example region");
+    expect(session.instructions).not.toContain(transcription.prompt);
+    expect(transcription.prompt).toContain("only when spoken");
+  });
+
   it("returns the SDP answer and never returns the permanent API key", async () => {
     const fetchMock = vi.fn(async () => {
       return new Response("answer-sdp", {
@@ -167,6 +180,12 @@ describe("OpenAI Realtime client", () => {
     expect(typeof form.get("session")).toBe("string");
     expect(form.get("sdp")).not.toBeInstanceOf(Blob);
     expect(form.get("session")).not.toBeInstanceOf(Blob);
+    const session = JSON.parse(String(form.get("session")));
+    expect(session.audio.input.transcription).toEqual({
+      model: "gpt-4o-mini-transcribe",
+      language: "en",
+      prompt: expect.stringContaining("GFOA, GASB, ACFR, GAAP, ERP, fund accounting"),
+    });
   });
 
   it("preserves sanitized OpenAI error status and code for diagnostics", async () => {

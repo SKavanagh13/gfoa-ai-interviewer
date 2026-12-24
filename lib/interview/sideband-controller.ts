@@ -2,6 +2,7 @@ import WebSocket from "ws";
 import { getServerRuntimeEnv } from "@/lib/server-runtime-env";
 import { hangUpRealtimeCall } from "@/lib/openai/realtime";
 import { parseSidebandEvent } from "@/lib/interview/sideband-events";
+import { TurnOrder } from "@/lib/interview/turn-order";
 import type { InterviewSessionRepository } from "@/lib/interview/session-repository";
 
 export type SidebandControllerInput = {
@@ -96,6 +97,9 @@ export async function runSidebandController(
     let completedClosingAwaitingAudioStop = false;
     let completedClosingHangupStarted = false;
     let eventHandling = Promise.resolve();
+    const order = new TurnOrder();
+    let sequenceBase: number | undefined;
+    let transcriptionFailed = false;
     const ws = new WebSocketImplementation(url, {
       headers: {
         Authorization: `Bearer ${env.OPENAI_API_KEY}`,
@@ -166,10 +170,17 @@ export async function runSidebandController(
 
     async function handleEvent(event: unknown) {
       for (const parsed of parseSidebandEvent(event as never)) {
-        if (parsed.kind === "transcript") {
+        if (parsed.kind === "turn") {
+          order.reserve(parsed);
+        } else if (parsed.kind === "transcriptionFailed") {
+          transcriptionFailed = true;
+        } else if (parsed.kind === "transcript") {
+          const position = order.finish(parsed);
+          if (position === null) continue;
+          sequenceBase ??= await input.repository.latestTranscriptSequence(input.interviewId);
           await input.repository.insertFinalTranscriptSegment(
             input.interviewId,
-            parsed.segment,
+            { ...parsed.segment, sequenceNumber: sequenceBase + position },
           );
         } else if (parsed.kind === "usage") {
           await input.repository.recordUsage(input.interviewId, parsed);
@@ -191,6 +202,15 @@ export async function runSidebandController(
       }
 
       await input.repository.markSidebandClosed(input.interviewId);
+      if (transcriptionFailed || !order.reconciled) {
+        await input.repository.markTranscriptFailed(
+          input.interviewId,
+          reconciliationTimeoutMs,
+          transcriptionFailed ? "Participant transcription failed." :
+            "Conversation order could not be reconciled or a transcript turn is missing.",
+        );
+        return;
+      }
       await input.repository.markTranscriptStable(
         input.interviewId,
         reconciliationTimeoutMs,

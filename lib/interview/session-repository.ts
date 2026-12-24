@@ -352,9 +352,27 @@ export class InterviewSessionRepository {
     });
   }
 
+  async latestTranscriptSequence(interviewId: string): Promise<number> {
+    const { data: latest, error: latestError } = await this.supabase
+      .from("transcript_segments")
+      .select("sequence_number")
+      .eq("interview_id", interviewId)
+      .order("sequence_number", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (latestError) {
+      throw new Error(
+        `Failed to read latest transcript sequence: ${latestError.message}`,
+      );
+    }
+
+    return latest?.sequence_number ?? 0;
+  }
+
   async insertFinalTranscriptSegment(
     interviewId: string,
-    segment: FinalTranscriptSegment,
+    segment: FinalTranscriptSegment & { sequenceNumber: number },
   ): Promise<void> {
     const text = segment.text.trim();
 
@@ -381,23 +399,9 @@ export class InterviewSessionRepository {
       }
     }
 
-    const { data: latest, error: latestError } = await this.supabase
-      .from("transcript_segments")
-      .select("sequence_number")
-      .eq("interview_id", interviewId)
-      .order("sequence_number", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (latestError) {
-      throw new Error(
-        `Failed to read latest transcript sequence: ${latestError.message}`,
-      );
-    }
-
     const insert: TablesInsert<"transcript_segments"> = {
       interview_id: interviewId,
-      sequence_number: (latest?.sequence_number ?? 0) + 1,
+      sequence_number: segment.sequenceNumber,
       speaker: segment.speaker,
       text,
       provider_event_id: segment.providerEventId ?? null,

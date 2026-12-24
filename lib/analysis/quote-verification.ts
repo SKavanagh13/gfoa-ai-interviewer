@@ -20,7 +20,9 @@ export function verifyQuoteProposals(
   segments: readonly CanonicalTranscriptSegment[],
 ): VerifiedQuoteForPersistence[] {
   return proposals.map((proposal) => {
-    const match = findExactQuoteInTranscript(segments, proposal.quote_text);
+    const match = findExactQuoteInTranscript(
+      segments, proposal.quote_text, proposal.proposed_segment_ids,
+    );
 
     if (match.status !== "match") {
       return {

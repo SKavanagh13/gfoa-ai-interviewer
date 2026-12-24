@@ -78,8 +78,11 @@ records exist.
 
 ## 5. Post-Interview Analysis
 
-- Run a separate analysis process against the complete transcript using
-  the locked Per-Interview Output Specification.
+- Run a separate analysis process using the locked Per-Interview Output Specification.
+  Validate the complete canonical transcript. Send only finalized participant
+  turns to eligibility and direct analysis. For damaged answers, allow an
+  independent supplemental request to see the complete transcript. Its
+  findings cannot change direct evidence, eligibility, codes or quotations.
 
 - Analysis eligibility is decided by transcript content, not by how the
   interview ended. A session is eligible when at least one objective was

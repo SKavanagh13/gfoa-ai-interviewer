@@ -17,6 +17,20 @@ const transcript: CanonicalTranscriptSegment[] = [
 ];
 
 describe("Wave 5 quote verification", () => {
+  it("never verifies a recap or an uncited participant line as the proposed quote", () => {
+    const source: CanonicalTranscriptSegment[] = [
+      { ...transcript[0], segmentId: "recap", speaker: "interviewer", text: "We tested a pilot." },
+      { ...transcript[0], segmentId: "answer", sequenceNumber: 2, providerEventId: "b" },
+      { ...transcript[0], segmentId: "later", sequenceNumber: 3, providerEventId: "c", text: "We tested a pilot." },
+    ];
+    const proposals = ["answer", "recap", "later"].map(id => ({
+      quote_text: "We tested a pilot.", related_objective: null,
+      reason_selected: "Trial", proposed_segment_ids: [id],
+    }));
+    const results = verifyQuoteProposals(proposals, source);
+    expect(results.map(q => q.verification_status)).toEqual(["rejected", "rejected", "accepted"]);
+    expect(results[2].source_segment_ids).toEqual(["later"]);
+  });
   it("rejects inserted ellipses and added punctuation while accepting a contiguous excerpt", () => {
     const source = [{ ...transcript[0], text: "the funding of public service, particularly public safety, relies on property taxes" }];
     const proposals = [

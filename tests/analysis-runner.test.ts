@@ -1,4 +1,6 @@
+import { qualifyRecaps, repeatsDirect } from "@/lib/analysis/split-analysis";
 import { describe, expect, it, vi } from "vitest";
+import { compareInterview, validPilotIds } from "@/scripts/analysis-pilot";
 import {
   drainPendingAnalysisQueueWithDependencies,
   enqueuePostInterviewAnalysisWithDependencies,
@@ -186,15 +188,17 @@ function createDependencies(
         parsed: {
           eligible: true,
           supporting_objective: "current_issue",
+          damaged_segment_ids: [], participant_claims: [{ segment_id: "segment-1", statement: "The budget process changed quickly." }],
           supporting_segment_ids: ["segment-1"],
           rationale: "The participant explains a central point and why it matters.",
         },
         rawResponse: {},
-        usage: { inputTokens: null, outputTokens: null },
+        usage: { inputTokens: 0, outputTokens: 0 },
         refusal: null,
         errorMessage: null,
       };
     },
+    async requestRecovery() { throw new Error("Unexpected recovery"); },
     async requestPostInterviewAnalysis() {
       calls.analysisRequests += 1;
       return {
@@ -212,6 +216,125 @@ function createDependencies(
 }
 
 describe("Wave 5 analysis runner", () => {
+  it("allows a single retry, four-case comparison or thirteen-case expansion", () => {
+    const ids = [1, 2, 3, 4].map(n => "aaaaaaaa-1111-1111-1111-11111111111" + n);
+    expect(validPilotIds(ids)).toBe(true);
+    expect(validPilotIds(Array.from({ length: 13 }, (_, i) => ids[0].slice(0, -1) + i.toString(16)))).toBe(true);
+    expect(validPilotIds(ids.slice(0, 1))).toBe(true);
+    expect(validPilotIds(ids.slice(0, 2))).toBe(false);
+    expect(validPilotIds([...ids.slice(0, 3), ids[0].toUpperCase()])).toBe(false);
+    expect(validPilotIds(["invalid"])).toBe(false);
+  });
+  it("compares both models on one transcript without touching stored runs or eligibility", async () => {
+    const { dependencies, calls } = createDependencies();
+    const load = vi.spyOn(dependencies.repository, "loadCanonicalTranscriptSegments");
+    const comparison = await compareInterview("interview-1", dependencies.repository, () => ({
+      requestRecovery: async () => { throw new Error("Unexpected recap request"); },
+      async requestEligibilityClassification(input) {
+        return { ...await dependencies.requestEligibilityClassification(input),
+          usage: { inputTokens: null, outputTokens: null } };
+      },
+      async requestPostInterviewAnalysis(input) {
+        const response = await dependencies.requestPostInterviewAnalysis(input);
+        return { ...response, usage: { inputTokens: 1000, outputTokens: 1000 } };
+      },
+    }));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(comparison.runs.map(run => run.model)).toEqual(["gpt-4o-mini", "gpt-5.4-mini-2026-03-17"]);
+    for (const run of comparison.runs) {
+      expect(run.status).toBe("succeeded");
+      expect(run.estimatedUsd).toBeNull(); // Eligibility usage is unknown.
+      expect(run.review.participantClaims).toEqual([{ segment_id: "segment-1", statement: "The budget process changed quickly." }]);
+      expect(run.review.output).toMatchObject({
+        objective_results: validOutput().objective_results,
+        representative_quotes: [{ verification_status: "accepted" }],
+      });
+    }
+    expect(calls.recordEligibility).toHaveLength(0);
+    expect(calls.createPendingAnalysisRun).toHaveLength(0);
+    expect(calls.markAnalysisRunFailed).toHaveLength(0);
+    expect(calls.persistSucceededAnalysis).toHaveLength(0);
+  });
+
+  it("requires matching participant text for partial support and deduplicates one damaged turn", () => {
+    const turns = [
+      participantSegment("We need practical guidance ..."),
+      { ...participantSegment("Practical guidance for staff."), speaker: "interviewer" as const, sequenceNumber: 2, segmentId: "recap" },
+    ];
+    const item = {
+      participant_turn: 1, interviewer_turn: 2, source: "partial_with_recap",
+      participant_fragment: "practical guidance", statement: "May need practical guidance for staff.",
+    };
+    expect(repeatsDirect("Budgeting and economic pressure affect quality of work", ["Economic pressure on the budget affects quality of work."])).toBe(true);
+    expect(qualifyRecaps({ recap_findings: [item] }, turns, [item.statement])).toEqual([]);
+    expect(qualifyRecaps({ recap_findings: [item] }, [turns[0], { ...turns[1], text: "You mentioned staffing. Do you need practical guidance?" }]))
+      .toMatchObject([{ source: "recap_only" }]);
+    expect(qualifyRecaps({ recap_findings: [item, item] }, turns)).toEqual([item]);
+    expect(qualifyRecaps({ recap_findings: [{ ...item, statement: "May try small trials." }] }, turns))
+      .toMatchObject([{ source: "recap_only" }]);
+  });
+
+  it.each([false, true])("isolates direct findings with recovery failure=%s", async (failure) => {
+    const { dependencies } = createDependencies();
+    dependencies.repository.loadCanonicalTranscriptSegments = async () => [
+      participantSegment(longParticipantText()),
+      { ...participantSegment("garbled"), segmentId: "bad", sequenceNumber: 2, providerEventId: "bad" },
+      { ...participantSegment("You test ideas locally."), segmentId: "recap", sequenceNumber: 3,
+        providerEventId: "recap", speaker: "interviewer" },
+    ];
+    const recovery = vi.fn();
+    const result = await compareInterview("interview-1", dependencies.repository, () => ({
+      async requestEligibilityClassification(input) {
+        const response = await dependencies.requestEligibilityClassification(input);
+        return { ...response, parsed: { ...response.parsed as object, damaged_segment_ids: ["bad"] } };
+      },
+      async requestPostInterviewAnalysis(input) {
+        expect(input.serializedTranscript).not.toContain("test ideas locally");
+        return dependencies.requestPostInterviewAnalysis(input);
+      },
+      async requestRecovery(input) {
+        recovery(input.serializedTranscript);
+        if (failure) throw new Error("Recovery unavailable");
+        const response = await dependencies.requestPostInterviewAnalysis(input);
+        return { ...response, parsed: { objective_results: [], recap_findings: [{
+          participant_turn: 2, interviewer_turn: 3, objective: "innovation_orientation",
+          statement: "May test ideas locally.", participant_fragment: "test ideas locally", source: "partial_with_recap",
+        }] } };
+      },
+    }));
+    expect(recovery).toHaveBeenCalledTimes(2);
+    expect(recovery).toHaveBeenCalledWith(expect.stringContaining("test ideas locally"));
+    for (const run of result.runs) {
+      expect(run.review.output).toMatchObject({
+        objective_results: validOutput().objective_results,
+        recap_findings: failure ? [] : [{ source: "recap_only", weight: "low" }],
+        ...(failure ? { limitations: expect.stringContaining("recovery was unavailable") } : {}),
+      });
+      expect(run.usage).toHaveLength(3);
+    }
+  });
+
+  it("keeps a failed pilot assessment separate from the other model", async () => {
+    const { dependencies, calls } = createDependencies();
+    const comparison = await compareInterview("interview-1", dependencies.repository, model => ({
+      requestRecovery: async () => { throw new Error("Unexpected recap request"); },
+      async requestEligibilityClassification(input) {
+        const response = await dependencies.requestEligibilityClassification(input);
+        return { ...response, parsed: model === "gpt-4o-mini" ? null : response.parsed,
+          usage: { inputTokens: 1000, outputTokens: 1000 } };
+      },
+      async requestPostInterviewAnalysis(input) {
+        return { ...await dependencies.requestPostInterviewAnalysis(input),
+          usage: { inputTokens: 1000, outputTokens: 1000 } };
+      },
+    }));
+    expect(comparison.runs.map(run => [run.status, run.estimatedUsd])).toEqual([
+      ["failed", 0.00075], ["succeeded", 0.0105],
+    ]);
+    expect(calls.analysisRequests).toBe(1);
+    expect(calls.recordEligibility).toHaveLength(0);
+  });
+
   it.each([
     { analysisPromptVersion: "wave5-post-interview-analysis-v4" },
     { structuredSchemaVersion: "wave5-post-interview-output-v3" },
@@ -316,13 +439,14 @@ describe("Wave 5 analysis runner", () => {
     ];
     const classify = dependencies.requestEligibilityClassification;
     dependencies.requestEligibilityClassification = async input => {
-      expect(input.serializedTranscript).toContain("What changed?");
+      expect(input.serializedTranscript).not.toContain("What changed?");
+      expect(input.serializedTranscript).toContain("[0002] participant:");
       expect(input.segmentMap).not.toContain("segment_id=question");
       expect(input.evidenceIds).toEqual(["segment-1"]);
       const response = await classify(input);
       return { ...response, parsed: {
         eligible: true, supporting_objective: "current_issue",
-        supporting_segment_ids: ["question"], rationale: "Invalid evidence",
+        damaged_segment_ids: [], participant_claims: [{ segment_id: "segment-1", statement: "The budget process changed quickly." }], supporting_segment_ids: ["question"], rationale: "Invalid evidence",
       } };
     };
     await enqueuePostInterviewAnalysisWithDependencies("interview-1", dependencies);
@@ -331,6 +455,29 @@ describe("Wave 5 analysis runner", () => {
     expect(calls.recordEligibility).toHaveLength(0);
     expect(calls.markAnalysisRunFailed).toHaveLength(1);
     expect(calls.analysisRequests).toBe(0);
+  });
+
+  it("withholds interviewer turns from direct analysis but excludes unusable citations", async () => {
+    const { dependencies, calls } = createDependencies();
+    dependencies.repository.loadCanonicalTranscriptSegments = async () => [
+      participantSegment(longParticipantText()),
+      { ...participantSegment("Uh"), segmentId: "fragment", sequenceNumber: 2, providerEventId: "b" },
+      { ...participantSegment("You ran a trial."), segmentId: "recap", sequenceNumber: 3,
+        providerEventId: "c", speaker: "interviewer" },
+    ];
+    const analyze = dependencies.requestPostInterviewAnalysis;
+    dependencies.requestPostInterviewAnalysis = async input => {
+      expect(input.serializedTranscript).not.toContain("You ran a trial.");
+      expect(input.evidenceIds).toEqual(["segment-1"]);
+      expect(input.participantClaims).toEqual([{ segment_id: "segment-1", statement: "The budget process changed quickly." }]);
+      expect(input.segmentMap).not.toContain("fragment");
+      const output = validOutput();
+      output.objective_results[0].supporting_segment_ids = ["fragment"];
+      return { ...await analyze(input), parsed: output };
+    };
+    const result = await runPostInterviewAnalysisWithDependencies("interview-1", dependencies);
+    expect(result).toMatchObject({ status: "failed", errorMessage: expect.stringContaining("fragment") });
+    expect(calls.persistSucceededAnalysis).toHaveLength(0);
   });
 
   it("does not classify a corrupt transcript as short", async () => {

@@ -1,3 +1,5 @@
+import { gateDirectEvidence, resolveRecaps, fieldsWithRecaps } from "@/lib/analysis/recaps";
+import { parseAdminStructuredFields, formatAdminStructuredFieldStatus } from "@/lib/admin/structured-fields";
 import { describe, expect, it } from "vitest";
 import { collectObjectSchemaIssues, postInterviewOutputSchema } from "@/lib/analysis/schema";
 import {
@@ -388,6 +390,7 @@ describe("Wave 5 eligibility validation", () => {
   it("does not accept eligibility supported only by an interviewer question", () => {
     expect(validateEligibilityModelResult({
       eligible: true, supporting_objective: "unmet_need", supporting_segment_ids: ["question"],
+      damaged_segment_ids: [], participant_claims: [{ segment_id: "question", statement: "The budget process changed quickly." }],
       rationale: "The question asks about useful support.",
     }, [segment({ segmentId: "question", speaker: "interviewer" })])).toMatchObject({ ok: false });
   });
@@ -401,12 +404,25 @@ describe("Wave 5 eligibility validation", () => {
     ).toBe(3);
   });
 
+  it.each([
+    { segment_id: "segment-1", statement: " " },
+    { segment_id: "missing", statement: "An unsupported finding" },
+    { segment_id: "question", statement: "The interviewer suggested this." },
+  ])("rejects invalid participant claims %o", claim => {
+    expect(validateEligibilityModelResult({
+      eligible: true, supporting_objective: "current_issue",
+      damaged_segment_ids: [], participant_claims: [claim], supporting_segment_ids: ["segment-1"],
+      rationale: "The claim is invalid.",
+    }, [segment({}), segment({ segmentId: "question", speaker: "interviewer" })]).ok).toBe(false);
+  });
+
   it("accepts classifier eligibility only with objective and canonical evidence", () => {
     expect(
       validateEligibilityModelResult(
         {
           eligible: true,
           supporting_objective: "current_issue",
+          damaged_segment_ids: [], participant_claims: [{ segment_id: "segment-1", statement: "The budget process changed quickly." }],
           supporting_segment_ids: ["segment-1"],
           rationale: "The participant explains why the issue matters.",
         },
@@ -419,11 +435,55 @@ describe("Wave 5 eligibility validation", () => {
         {
           eligible: true,
           supporting_objective: null,
+          damaged_segment_ids: [], participant_claims: [],
           supporting_segment_ids: [],
           rationale: "Word count alone is enough.",
         },
         [segment({})],
       ),
     ).toMatchObject({ ok: false });
+  });
+});
+
+describe("automatic recap evidence", () => {
+  const turns = [
+    segment({ sequenceNumber: 1, speaker: "interviewer", segmentId: "recap", text: "You test ideas locally." }),
+    segment({ sequenceNumber: 2, text: "We test ... [garbled]" }),
+  ];
+  const proposal = {
+    participant_turn: 2, interviewer_turn: 1, objective: "innovation_orientation",
+    source: "partial_with_recap", statement: "May test ideas locally.",
+  };
+  it("retains separate qualified findings without changing direct fields", () => {
+    const result = resolveRecaps([proposal], turns, ["segment-1"], ["segment-1"]);
+    expect(resolveRecaps([proposal], turns, ["segment-1"], [])).toEqual([]);
+    expect(result[0]).toMatchObject({ weight: "moderate", interviewer_segment_id: "recap", participant_segment_id: "segment-1" });
+    const fields = fieldsWithRecaps([], "innovation_orientation", result);
+    expect(fieldsWithRecaps([], "current_issue", result)).toEqual([]);
+    const [entry] = parseAdminStructuredFields(fields);
+    expect(formatAdminStructuredFieldStatus(entry.valueStatus)).toContain("Moderate weight");
+    expect(entry.value).toBe(proposal.statement);
+  });
+  it("clears unsupported direct codes without losing the supplemental evidence", () => {
+    const output = validOutput();
+    const row = output.objective_results[5];
+    row.coverage = "partially_covered";
+    row.supporting_segment_ids = [];
+    row.structured_fields[0] = { field_name: "primary_attention_trigger", value: "Trials", value_status: "supported" };
+    const gated = gateDirectEvidence({ ...output, recap_findings: [proposal] });
+    expect(gated).toMatchObject({ recap_findings: [proposal] });
+    const result = validatePostInterviewOutput(gated, [segment({})]);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.output.objective_results[5].coverage).toBe("unclear");
+      expect(result.output.objective_results[5].structured_fields[0]).toMatchObject({ value_status: "unclear", value: null });
+    }
+    expect(row.structured_fields[0].value).toBe("Trials");
+  });
+  it("caps uncorroborated evidence at low weight and rejects invalid sources", () => {
+    expect(resolveRecaps([proposal], turns, [], ["segment-1"])[0]).toMatchObject({ source: "recap_only", weight: "low" });
+    expect(resolveRecaps([{ ...proposal, source: "recap_only" }], turns, ["segment-1"], ["segment-1"])[0].weight).toBe("low");
+    expect(resolveRecaps([{ ...proposal, interviewer_turn: 2 }, { ...proposal, participant_turn: 3 }], turns, [], ["segment-1"])).toEqual([]);
+    expect(resolveRecaps([proposal], [{ ...turns[0], isFinal: false }, turns[1]], [], ["segment-1"])).toEqual([]);
   });
 });

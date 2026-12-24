@@ -40,6 +40,7 @@ export type RepresentativeQuoteProposal = {
 };
 
 export type PostInterviewOutput = {
+  recap_findings?: import("@/lib/analysis/recaps").RecapFinding[];
   overview: {
     overall_summary: string;
     primary_takeaway: string;
@@ -60,6 +61,8 @@ export type PostInterviewOutput = {
 };
 
 export type EligibilityModelResult = {
+  damaged_segment_ids: string[];
+  participant_claims: Array<{ segment_id: string; statement: string }>;
   eligible: boolean;
   supporting_objective: Objective | null;
   supporting_segment_ids: string[];

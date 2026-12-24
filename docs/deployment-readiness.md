@@ -16,7 +16,8 @@ worker runtime before running a pilot.
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret server | Next.js app, sideband worker | Server-side only. Never expose to browser code or logs. |
 | `OPENAI_API_KEY` | Secret server | Next.js app, sideband worker | Use the OpenAI project configured for the MVP pilot. |
 | `OPENAI_REALTIME_MODEL` | Server config | Next.js app, sideband worker | Realtime voice model used by the live interviewer. |
-| `OPENAI_ANALYSIS_MODEL` | Server config | Next.js app | Separate model used for post-interview analysis. |
+| `OPENAI_ANALYSIS_MODEL` | Server config | Next.js app and worker | Set to `gpt-5.4-mini-2026-03-17`. The old `gpt-4o-mini` default resolves to this snapshot. |
+| `OPENAI_POST_INTERVIEW_MODEL` | Optional override | Next.js app and worker | Overrides the default, including for rollback. Keep both deployments aligned and drain pending work before changes. |
 | `MAX_ACTIVE_INTERVIEWS` | Server config | Next.js app | Optional admission cap for live Realtime starts. Unset or `0` disables the cap; use a positive integer before broad invite waves. |
 | `REALTIME_SESSION_TARGET_SECONDS` | Server config | Next.js app, sideband worker | Set to `900` for the 15-minute target. |
 | `REALTIME_SESSION_HARD_CAP_SECONDS` | Server config | Next.js app, sideband worker | Set to `1200`; validation rejects values above 20 minutes. |

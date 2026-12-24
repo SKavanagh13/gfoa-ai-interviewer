@@ -42,6 +42,8 @@ export function formatAdminStructuredFieldLabel(fieldName: string) {
 }
 
 export function formatAdminStructuredFieldStatus(valueStatus: string) {
+  if (valueStatus === "partial_with_recap_moderate_weight") return "Partial participant support · Moderate weight";
+  if (valueStatus === "recap_only_low_weight") return "Recap only · Low weight";
   return formatSnakeCase(valueStatus);
 }
 

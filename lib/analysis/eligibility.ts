@@ -14,6 +14,8 @@ export type DeterministicEligibilityResult =
 export type EligibilityDecision =
   | {
       eligible: true;
+      damagedSegmentIds: string[];
+      participantClaims: EligibilityModelResult["participant_claims"];
       participantWordCount: number;
       supportingObjective: NonNullable<EligibilityModelResult["supporting_objective"]>;
       supportingSegmentIds: string[];
@@ -69,6 +71,8 @@ export function decideEligibilityFromClassifier(
 
   return {
     eligible: true,
+    damagedSegmentIds: validation.result.damaged_segment_ids,
+    participantClaims: validation.result.participant_claims,
     participantWordCount,
     supportingObjective: validation.result.supporting_objective,
     supportingSegmentIds: validation.result.supporting_segment_ids,

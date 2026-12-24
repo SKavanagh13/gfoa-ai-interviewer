@@ -290,9 +290,9 @@ Interview ends
 → mark analysis run succeeded or failed
 ```
 
-The model receives:
+The direct analysis model receives:
 
-- canonical transcript;
+- finalized participant turns from the validated canonical transcript with original labels. Only a separate recovery request for flagged damage receives the full transcript. Keep qualified supplemental findings separate and retain the raw responses and version metadata for both requests.
 - locked Per-Interview Output Specification;
 - strict JSON output schema;
 - de-identified confirmed participant context;
@@ -442,7 +442,7 @@ Suggested fields:
 - `narrative_summary`
 - `coverage`
 - `confidence`
-- `structured_fields` JSONB
+- `structured_fields` JSONB, including separately labeled supplemental interviewer recap findings per output specification section 2. Store the source class, reduced weight and both finalized segment IDs separately from direct citations. Validate speaker roles automatically. No review queue is required.
 - `supporting_segment_ids` UUID array or normalized relation
 - timestamps
 
@@ -525,7 +525,7 @@ The analysis prompt governs extraction only.
 It incorporates:
 
 - locked Per-Interview Output Specification;
-- canonical transcript;
+- canonical participant turns for direct findings and, separately, the full canonical transcript for optional recap recovery under section 7;
 - de-identified participant context;
 - strict JSON schema;
 - evidence-gating rules;

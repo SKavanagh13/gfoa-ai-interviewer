@@ -1,5 +1,7 @@
 import {
   CONFIDENCE_VALUES,
+  MAX_TOPIC_TAGS,
+  MAX_QUOTES,
   COVERAGE_VALUES,
   CODED_FIELD_VALUE_OPTIONS,
   OBJECTIVE_FIELD_NAMES,
@@ -102,6 +104,25 @@ export function validateEligibilityModelResult(
   }
 
   const result = value as EligibilityModelResult;
+  validateSegmentIds(result.damaged_segment_ids, segments, "damaged_segment_ids", issues);
+  const claimIds = new Set<string>();
+  if (!Array.isArray(result.participant_claims)) {
+    issues.push("participant_claims must be an array.");
+  } else {
+    for (const claim of result.participant_claims) {
+      if (!isRecord(claim) || typeof claim.statement !== "string" || !claim.statement.trim()
+          || typeof claim.segment_id !== "string") {
+        issues.push("Every participant claim requires a segment ID and a nonblank statement.");
+        continue;
+      }
+      claimIds.add(claim.segment_id);
+    }
+    validateSegmentIds([...claimIds], segments, "participant_claims", issues);
+  }
+  if (Array.isArray(result.supporting_segment_ids)
+      && result.supporting_segment_ids.some(id => !claimIds.has(id))) {
+    issues.push("Eligibility cites evidence excluded by the participant-only assessment.");
+  }
 
   if (typeof result.eligible !== "boolean") {
     issues.push("eligible must be a boolean.");
@@ -403,7 +424,7 @@ function validateTopicTags(
     return;
   }
 
-  if (value.length > 5) {
+  if (value.length > MAX_TOPIC_TAGS) {
     issues.push("topic_tags must include no more than five labels.");
   }
 
@@ -444,7 +465,7 @@ function validateQuoteProposals(
     return;
   }
 
-  if (value.length > 3) {
+  if (value.length > MAX_QUOTES) {
     issues.push("representative_quotes must include no more than three quotes.");
   }
 

@@ -1,3 +1,4 @@
+import { postInterviewModel } from "@/lib/server-runtime-env";
 import { describe, expect, it } from "vitest";
 import { validateClientEnv } from "@/lib/client-env";
 import { validateServerEnv } from "@/lib/server-env-core";
@@ -23,6 +24,12 @@ const validServerEnv = {
   SIDEBAND_WORKER_BASE_URL: "http://localhost:8787",
   TRANSCRIPT_RECONCILIATION_TIMEOUT_MS: "5000",
 };
+
+it("upgrades the old analysis default and honors explicit overrides", () => {
+  expect(postInterviewModel("gpt-4o-mini", undefined)).toBe("gpt-5.4-mini-2026-03-17");
+  expect(postInterviewModel("gpt-4o-mini", "gpt-4o-mini")).toBe("gpt-4o-mini");
+  expect(postInterviewModel("custom", undefined)).toBe("custom");
+});
 
 describe("validateClientEnv", () => {
   it("returns validated public client env values", () => {

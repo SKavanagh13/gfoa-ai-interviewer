@@ -1,3 +1,4 @@
+import { fieldsWithRecaps } from "@/lib/analysis/recaps";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "@/types/database.types";
@@ -298,7 +299,7 @@ export class AnalysisRepository {
         narrative_summary: result.narrative_summary,
         coverage: result.coverage,
         confidence: result.confidence,
-        structured_fields: result.structured_fields,
+        structured_fields: fieldsWithRecaps(result.structured_fields, result.objective, input.output.recap_findings ?? []),
       })),
       objective_segments: input.output.objective_results.flatMap((result) =>
         result.supporting_segment_ids.map((segmentId) => ({

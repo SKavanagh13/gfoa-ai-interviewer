@@ -91,6 +91,12 @@ professional stereotype is not sufficient grounds for a value; absent
 direct support, the field is recorded as “not discussed” or “unclear.”
 No structured field is required to carry a substantive value.
 
+### Automatic evidence weighting for interviewer recaps
+
+In an eligible interview, keep direct findings at normal weight. Separately retain specific, credible interviewer restatements of damaged participant answers as supplemental findings within the relevant objective. Record the source, linked finalized turns and evidentiary weight automatically. Partial participant support plus a clarifying recap carries moderate weight. A coherent recap alone carries low weight. Source weight is distinct from confidence in the objective.
+
+A question, suggestion, bare assent, ambiguous pairing or speculative or contradictory recap cannot supply a finding. Respect participant corrections. Leave uncertain direct evidence unclear and absent material not covered or not discussed as appropriate. Supplemental findings cannot establish eligibility, direct coverage, coded values, direct themes, tags or participant quotations. Preserve their qualification in subsequent use and report separately from direct findings. No manual review or approval is required.
+
 ### Fair Representation
 
 The output should represent the participant’s perspective in terms they

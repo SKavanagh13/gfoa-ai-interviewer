@@ -34,6 +34,7 @@ export function normalizeForExactMatch(text: string): string {
 export function findExactQuoteInTranscript(
   segments: readonly CanonicalTranscriptSegment[],
   quoteText: string,
+  citedParticipantIds?: readonly string[],
 ): QuoteMatchResult {
   const normalizedQuote = normalizeForExactMatch(quoteText);
 
@@ -57,6 +58,8 @@ export function findExactQuoteInTranscript(
   }
 
   for (const segment of validation.orderedSegments) {
+    if (citedParticipantIds && (segment.speaker !== "participant" ||
+        !citedParticipantIds.includes(segment.segmentId))) continue;
     const normalizedSegment = buildNormalizedTextIndex(segment.text);
     const matchStart = normalizedSegment.normalizedText.indexOf(normalizedQuote);
 
